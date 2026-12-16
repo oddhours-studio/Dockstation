@@ -1,0 +1,73 @@
+name: dockstation
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: dockstation-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-dockstation}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dockstation_local_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-dockstation}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - dockstation_postgres_data:/var/lib/postgresql/data
+      - ./utils/docker/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dockstation} -d ${POSTGRES_DB:-dockstation}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    networks:
+      - dockstation_net
+
+  backend:
+    build:
+      context: ./utils
+      dockerfile: Dockerfile
+    container_name: dockstation-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-dockstation}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dockstation_local_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-dockstation}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:47832,http://127.0.0.1:47832}
+      SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-dockstation_session}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+    networks:
+      - dockstation_net
+
+  frontend:
+    build:
+      context: ./dockstation-frontend
+      dockerfile: Dockerfile
+    container_name: dockstation-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DOCKSTATION_API_URL: http://backend:3000
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-47832}:3000"
+    networks:
+      - dockstation_net
+
+volumes:
+  dockstation_postgres_data:
+    name: dockstation_postgres_data
+
+networks:
+  dockstation_net:
+    name: dockstation_net

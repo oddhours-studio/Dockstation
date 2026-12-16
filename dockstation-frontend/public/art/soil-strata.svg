@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="120" viewBox="0 0 480 120" fill="none" role="img" aria-label="Shallow cutaway of soil strata for Geotechnical Engineering">
+  <rect width="480" height="120" fill="#EBE3FC" />
+  <path d="M0 32 Q 110 24, 220 34 T 480 28 V120 H0 Z" fill="#DCD6F7" />
+  <path d="M0 58 Q 140 48, 280 60 T 480 54 V120 H0 Z" fill="#CED4F0" />
+  <path d="M0 86 Q 120 78, 260 88 T 480 82 V120 H0 Z" fill="#A6B1E1" opacity="0.55" />
+  <path d="M0 32 Q 110 24, 220 34 T 480 28" stroke="#424874" stroke-width="1.4" />
+  <path d="M0 58 Q 140 48, 280 60 T 480 54" stroke="#424874" stroke-width="1.2" opacity="0.7" />
+  <path d="M0 86 Q 120 78, 260 88 T 480 82" stroke="#424874" stroke-width="1.2" stroke-dasharray="5 4" opacity="0.6" />
+</svg>

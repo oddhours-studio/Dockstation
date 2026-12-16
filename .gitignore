@@ -1,0 +1,23 @@
+# Dependencies & builds
+node_modules/
+utils/node_modules/
+dockstation-frontend/node_modules/
+utils/dist/
+dockstation-frontend/.next/
+dockstation-frontend/out/
+coverage/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+utils/.env
+utils/.env.*
+dockstation-frontend/.env
+dockstation-frontend/.env.*
+
+# Logs & OS files
+*.log
+dockstation-install.log
+.DS_Store
+Thumbs.db

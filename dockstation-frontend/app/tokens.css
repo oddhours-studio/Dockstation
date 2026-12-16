@@ -1,0 +1,42 @@
+:root {
+  /* Core Field Notebook Palette */
+  --ds-pale-lavender: #F4EEFF;
+  --ds-soft-wash: #DCD6F7;
+  --ds-periwinkle: #A6B1E1;
+  --ds-deep-indigo: #424874;
+
+  /* Semantic Surface & Ink Tokens */
+  --ds-surface: var(--ds-pale-lavender);
+  --ds-surface-low: #EBE3FC;
+  --ds-surface-container: var(--ds-soft-wash);
+  --ds-surface-high: #CED4F0;
+  --ds-on-surface: var(--ds-deep-indigo);
+  --ds-on-surface-variant: #52588A;
+  --ds-outline: #666D9E;
+  --ds-outline-variant: var(--ds-periwinkle);
+  --ds-on-primary: var(--ds-pale-lavender);
+
+  /* Semantic Status */
+  --ds-success: #2D6A4F;
+  --ds-warning: #8F4A00;
+  --ds-error: #9B2226;
+
+  /* Layout Dimensions (measured from Stitch home_the_week_ahead & home_phone) */
+  --ds-sidebar-width: 240px;
+  --ds-drawer-width: 256px;
+  --ds-content-max-width: 1152px;
+  --ds-content-inset-desktop: 32px;
+  --ds-content-inset-mobile: 16px;
+
+  /* Radii & Focus */
+  --ds-radius-sm: 4px;
+  --ds-radius: 8px;
+  --ds-radius-md: 12px;
+  --ds-focus-ring: 2px solid var(--ds-deep-indigo);
+
+  /* Motion Timings */
+  --ds-duration-state: 120ms;
+  --ds-duration-enter: 220ms;
+  --ds-duration-shift: 260ms;
+  --ds-ease-notebook: cubic-bezier(0.2, 0, 0, 1);
+}

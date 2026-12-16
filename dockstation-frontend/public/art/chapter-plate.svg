@@ -1,0 +1,24 @@
+<svg width="280" height="210" viewBox="0 0 280 210" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Geotechnical strata and Mohr-Coulomb survey plate">
+  <rect x="8" y="8" width="264" height="194" rx="4" fill="#F4EEFF" stroke="#A6B1E1" stroke-width="1"/>
+  <rect x="16" y="16" width="248" height="178" rx="2" stroke="#DCD6F7" stroke-width="1" stroke-dasharray="3 3"/>
+  <!-- Upper strata wash -->
+  <path d="M24 118C74 102 124 128 176 112C210 101 236 108 256 114V146H24V118Z" fill="#DCD6F7" fill-opacity="0.55"/>
+  <!-- Lower compacted strata wash -->
+  <path d="M24 146C80 136 138 156 196 140C224 132 242 138 256 144V178H24V146Z" fill="#A6B1E1" fill-opacity="0.28"/>
+  <!-- Contour & bedding lines -->
+  <path d="M24 118C74 102 124 128 176 112C210 101 236 108 256 114" stroke="#424874" stroke-width="1.35" stroke-linecap="round"/>
+  <path d="M24 146C80 136 138 156 196 140C224 132 242 138 256 144" stroke="#424874" stroke-width="1.15" stroke-linecap="round"/>
+  <path d="M24 164C88 157 142 172 204 160C228 155 244 159 256 162" stroke="#A6B1E1" stroke-width="1" stroke-dasharray="4 4"/>
+  <!-- Mohr circle & failure envelope diagram -->
+  <line x1="56" y1="88" x2="212" y2="88" stroke="#A6B1E1" stroke-width="1"/>
+  <line x1="72" y1="36" x2="72" y2="96" stroke="#A6B1E1" stroke-width="1"/>
+  <circle cx="132" cy="88" r="28" stroke="#424874" stroke-width="1.35"/>
+  <line x1="72" y1="74" x2="198" y2="42" stroke="#424874" stroke-width="1.35" stroke-dasharray="4 3"/>
+  <circle cx="125" cy="61" r="3" fill="#424874"/>
+  <!-- Plumb bob / survey ticks -->
+  <line x1="226" y1="36" x2="226" y2="74" stroke="#424874" stroke-width="1"/>
+  <polygon points="226,82 221,72 231,72" fill="#424874"/>
+  <line x1="36" y1="184" x2="96" y2="184" stroke="#424874" stroke-width="1"/>
+  <line x1="36" y1="180" x2="36" y2="188" stroke="#424874" stroke-width="1"/>
+  <line x1="96" y1="180" x2="96" y2="188" stroke="#424874" stroke-width="1"/>
+</svg>

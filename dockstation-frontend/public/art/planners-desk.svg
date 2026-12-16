@@ -1,0 +1,20 @@
+<svg width="320" height="190" viewBox="0 0 320 190" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Engraved planner desk with open weekly diary, brass drafting compass, and pencil">
+  <rect x="8" y="8" width="304" height="174" rx="4" fill="#F4EEFF" stroke="#A6B1E1" stroke-width="1"/>
+  <rect x="16" y="16" width="288" height="158" rx="2" stroke="#DCD6F7" stroke-width="1" stroke-dasharray="3 3"/>
+  <!-- Open weekly diary -->
+  <path d="M44 52H154V146H44V52Z" fill="#F4EEFF" stroke="#424874" stroke-width="1.35"/>
+  <path d="M154 52H264V146H154V52Z" fill="#DCD6F7" fill-opacity="0.35" stroke="#424874" stroke-width="1.35"/>
+  <line x1="60" y1="74" x2="138" y2="74" stroke="#A6B1E1" stroke-width="1"/>
+  <line x1="60" y1="92" x2="138" y2="92" stroke="#A6B1E1" stroke-width="1"/>
+  <line x1="60" y1="110" x2="124" y2="110" stroke="#A6B1E1" stroke-width="1"/>
+  <line x1="170" y1="74" x2="248" y2="74" stroke="#A6B1E1" stroke-width="1"/>
+  <line x1="170" y1="92" x2="248" y2="92" stroke="#A6B1E1" stroke-width="1"/>
+  <line x1="170" y1="110" x2="230" y2="110" stroke="#A6B1E1" stroke-width="1"/>
+  <!-- Drafting compass -->
+  <circle cx="232" cy="96" r="6" fill="#F4EEFF" stroke="#424874" stroke-width="1.35"/>
+  <line x1="229" y1="101" x2="210" y2="152" stroke="#424874" stroke-width="1.35" stroke-linecap="round"/>
+  <line x1="235" y1="101" x2="254" y2="152" stroke="#424874" stroke-width="1.35" stroke-linecap="round"/>
+  <!-- Pencil -->
+  <line x1="62" y1="158" x2="146" y2="158" stroke="#424874" stroke-width="2" stroke-linecap="round"/>
+  <polygon points="146,155 156,158 146,161" fill="#424874"/>
+</svg>

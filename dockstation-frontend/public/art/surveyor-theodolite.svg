@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="170" viewBox="0 0 220 170" fill="none" role="img" aria-label="Engraved surveyor theodolite sketch over topographic contours">
+  <!-- Topographic contour lines on paper -->
+  <path d="M 4 134 Q 56 118, 110 130 T 216 122" stroke="#A6B1E1" stroke-width="1.2" opacity="0.7" />
+  <path d="M 10 148 Q 68 134, 126 144 T 212 138" stroke="#A6B1E1" stroke-width="1" opacity="0.5" />
+  <path d="M 16 30 Q 64 20, 118 28 T 208 22" stroke="#A6B1E1" stroke-width="1" opacity="0.4" />
+  <ellipse cx="110" cy="144" rx="52" ry="9" fill="#DCD6F7" opacity="0.85" />
+
+  <!-- Tripod legs -->
+  <path d="M 110 74 L 70 144" stroke="#424874" stroke-width="2.4" stroke-linecap="round" />
+  <path d="M 110 74 L 110 148" stroke="#424874" stroke-width="2.2" stroke-linecap="round" />
+  <path d="M 110 74 L 150 144" stroke="#424874" stroke-width="2.4" stroke-linecap="round" />
+  <!-- Tripod bracing & plumb bob -->
+  <path d="M 86 114 H 134" stroke="#A6B1E1" stroke-width="1.4" />
+  <path d="M 110 78 V 118" stroke="#424874" stroke-width="1" stroke-dasharray="2 3" />
+  <path d="M 107 118 L 110 126 L 113 118 Z" fill="#424874" />
+
+  <!-- Theodolite leveling head & standards -->
+  <rect x="94" y="66" width="32" height="8" rx="2" fill="#DCD6F7" stroke="#424874" stroke-width="1.8" />
+  <path d="M 98 66 V 42 M 122 66 V 42" stroke="#424874" stroke-width="2" stroke-linecap="round" />
+  <circle cx="110" cy="48" r="11" fill="#F4EEFF" stroke="#424874" stroke-width="1.6" />
+  <circle cx="110" cy="48" r="7" stroke="#A6B1E1" stroke-width="1" stroke-dasharray="2 2" />
+
+  <!-- Telescope barrel -->
+  <g transform="rotate(-12 110 44)">
+    <rect x="82" y="37" width="56" height="12" rx="3" fill="#DCD6F7" stroke="#424874" stroke-width="2" />
+    <rect x="74" y="39" width="9" height="8" rx="1.5" fill="#424874" />
+    <rect x="137" y="35" width="7" height="16" rx="1.5" fill="#424874" />
+    <line x1="96" y1="37" x2="96" y2="49" stroke="#424874" stroke-width="1.4" />
+    <line x1="124" y1="37" x2="124" y2="49" stroke="#424874" stroke-width="1.4" />
+  </g>
+</svg>

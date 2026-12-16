@@ -1,0 +1,12 @@
+<svg width="480" height="110" viewBox="0 0 480 110" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Slim engraving of mechanical sorting channels and numbered tiles">
+  <rect width="480" height="110" fill="#DCD6F7" fill-opacity="0.35"/>
+  <line x1="0" y1="28" x2="480" y2="28" stroke="#A6B1E1" stroke-width="1"/>
+  <line x1="0" y1="56" x2="480" y2="56" stroke="#424874" stroke-width="1.2"/>
+  <line x1="0" y1="84" x2="480" y2="84" stroke="#A6B1E1" stroke-width="1" stroke-dasharray="4 3"/>
+  <rect x="44" y="18" width="34" height="20" rx="2" fill="#F4EEFF" stroke="#424874" stroke-width="1.2"/>
+  <rect x="138" y="46" width="34" height="20" rx="2" fill="#F4EEFF" stroke="#424874" stroke-width="1.2"/>
+  <rect x="242" y="46" width="34" height="20" rx="2" fill="#DCD6F7" stroke="#424874" stroke-width="1.2"/>
+  <rect x="356" y="74" width="34" height="20" rx="2" fill="#F4EEFF" stroke="#424874" stroke-width="1.2"/>
+  <circle cx="430" cy="56" r="18" stroke="#424874" stroke-width="1.2"/>
+  <circle cx="430" cy="56" r="5" fill="#DCD6F7" stroke="#424874" stroke-width="1.1"/>
+</svg>

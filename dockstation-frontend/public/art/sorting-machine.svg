@@ -1,0 +1,24 @@
+<svg width="360" height="260" viewBox="0 0 360 260" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Indigo technical engraving of a mechanical sorting machine with numbered tiles">
+  <rect x="10" y="10" width="340" height="240" rx="4" fill="#F4EEFF" stroke="#A6B1E1" stroke-width="1"/>
+  <rect x="18" y="18" width="324" height="224" rx="2" stroke="#DCD6F7" stroke-width="1" stroke-dasharray="3 3"/>
+  <!-- Hopper & main sorting rails -->
+  <path d="M56 54H304L268 102H92L56 54Z" fill="#DCD6F7" fill-opacity="0.45" stroke="#424874" stroke-width="1.35"/>
+  <line x1="92" y1="102" x2="92" y2="214" stroke="#424874" stroke-width="1.35"/>
+  <line x1="150" y1="102" x2="150" y2="214" stroke="#424874" stroke-width="1.2"/>
+  <line x1="210" y1="102" x2="210" y2="214" stroke="#424874" stroke-width="1.2"/>
+  <line x1="268" y1="102" x2="268" y2="214" stroke="#424874" stroke-width="1.35"/>
+  <!-- Cross-routing gates -->
+  <line x1="92" y1="138" x2="268" y2="138" stroke="#A6B1E1" stroke-width="1.15" stroke-dasharray="4 3"/>
+  <line x1="92" y1="176" x2="268" y2="176" stroke="#A6B1E1" stroke-width="1.15"/>
+  <!-- Gear wheel -->
+  <circle cx="306" cy="148" r="22" stroke="#424874" stroke-width="1.35"/>
+  <circle cx="306" cy="148" r="7" fill="#DCD6F7" stroke="#424874" stroke-width="1.2"/>
+  <line x1="268" y1="148" x2="284" y2="148" stroke="#424874" stroke-width="1.35"/>
+  <!-- Tiles travelling through channels -->
+  <rect x="106" y="114" width="30" height="18" rx="2" fill="#F4EEFF" stroke="#424874" stroke-width="1.2"/>
+  <rect x="165" y="148" width="30" height="18" rx="2" fill="#DCD6F7" stroke="#424874" stroke-width="1.2"/>
+  <rect x="224" y="186" width="30" height="18" rx="2" fill="#F4EEFF" stroke="#424874" stroke-width="1.2"/>
+  <rect x="106" y="186" width="30" height="18" rx="2" fill="#A6B1E1" fill-opacity="0.35" stroke="#424874" stroke-width="1.2"/>
+  <!-- Base plate -->
+  <line x1="48" y1="214" x2="312" y2="214" stroke="#424874" stroke-width="1.5"/>
+</svg>

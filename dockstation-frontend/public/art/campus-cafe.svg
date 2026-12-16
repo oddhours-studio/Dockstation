@@ -1,0 +1,23 @@
+<svg width="320" height="190" viewBox="0 0 320 190" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Engraving of a quiet campus café table and chairs after rain">
+  <rect x="8" y="8" width="304" height="174" rx="4" fill="#F4EEFF" stroke="#A6B1E1" stroke-width="1"/>
+  <rect x="16" y="16" width="288" height="158" rx="2" stroke="#DCD6F7" stroke-width="1" stroke-dasharray="3 3"/>
+  <!-- Café awning -->
+  <path d="M28 48H292L278 72H42L28 48Z" fill="#DCD6F7" fill-opacity="0.55" stroke="#424874" stroke-width="1.2"/>
+  <line x1="80" y1="48" x2="86" y2="72" stroke="#A6B1E1" stroke-width="1"/>
+  <line x1="134" y1="48" x2="136" y2="72" stroke="#A6B1E1" stroke-width="1"/>
+  <line x1="186" y1="48" x2="184" y2="72" stroke="#A6B1E1" stroke-width="1"/>
+  <line x1="240" y1="48" x2="234" y2="72" stroke="#A6B1E1" stroke-width="1"/>
+  <!-- Window arch -->
+  <path d="M122 132V96C122 84 134 78 160 78C186 78 198 84 198 96V132" stroke="#A6B1E1" stroke-width="1.15"/>
+  <!-- Bistro table & cups -->
+  <line x1="136" y1="126" x2="184" y2="126" stroke="#424874" stroke-width="1.5" stroke-linecap="round"/>
+  <line x1="160" y1="126" x2="160" y2="160" stroke="#424874" stroke-width="1.35"/>
+  <line x1="146" y1="160" x2="174" y2="160" stroke="#424874" stroke-width="1.35" stroke-linecap="round"/>
+  <rect x="147" y="117" width="8" height="9" rx="1" fill="#F4EEFF" stroke="#424874" stroke-width="1.1"/>
+  <rect x="165" y="117" width="8" height="9" rx="1" fill="#DCD6F7" stroke="#424874" stroke-width="1.1"/>
+  <!-- Left & right café chairs -->
+  <path d="M96 106V160M96 134H120V160" stroke="#424874" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M224 106V160M224 134H200V160" stroke="#424874" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Rain-washed pavement line -->
+  <line x1="34" y1="160" x2="286" y2="160" stroke="#A6B1E1" stroke-width="1.1"/>
+</svg>
