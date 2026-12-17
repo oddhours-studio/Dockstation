@@ -1164,6 +1164,18 @@ export function logSocialInteraction(payload: {
   });
 }
 
+export function updateDayCapacity(payload: {
+  date: string;
+  capacityUnits: number;
+  purpose: "study" | "contingency" | "protected_revision" | "unavailable";
+  reason?: string;
+}): Promise<unknown> {
+  return apiFetch("/plans/current/capacity", {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
 // --- Auth Setup & Password Management ---
 
 export interface AuthProvisionStatus {

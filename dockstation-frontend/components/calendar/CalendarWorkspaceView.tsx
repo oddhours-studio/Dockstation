@@ -18,6 +18,7 @@ import {
   getCeChapters,
   getPlanCompare,
   getWeeklyReview,
+  updateDayCapacity,
   type CalendarDay,
   type CalendarResponse,
   type CeChapterSummary,
@@ -85,6 +86,12 @@ export function CalendarWorkspaceView({ mode }: CalendarWorkspaceViewProps) {
   const [error, setError] = useState<string | null>(null);
   const [sectionErrors, setSectionErrors] = useState<string[]>([]);
   const [showCompareTable, setShowCompareTable] = useState(false);
+  const [editingCapacityDate, setEditingCapacityDate] = useState<string | null>(null);
+  const [capUnitsInput, setCapUnitsInput] = useState<number>(1);
+  const [capPurposeInput, setCapPurposeInput] = useState<
+    "study" | "contingency" | "protected_revision" | "unavailable"
+  >("study");
+  const [capSaving, setCapSaving] = useState(false);
 
   const requestSeqRef = useRef(0);
   const privacyRef = useRef(privacy);
@@ -429,12 +436,105 @@ export function CalendarWorkspaceView({ mode }: CalendarWorkspaceViewProps) {
                 }`}
               >
                 <div className="pb-2 border-b border-outline-variant/60">
-                  <div className="text-[13px] font-medium text-on-surface tabular-nums">
-                    {formatIsoDate(day.date)}
+                  <div className="flex items-center justify-between gap-1">
+                    <div className="text-[13px] font-medium text-on-surface tabular-nums">
+                      {formatIsoDate(day.date)}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (editingCapacityDate === day.date) {
+                          setEditingCapacityDate(null);
+                        } else {
+                          setEditingCapacityDate(day.date);
+                          setCapUnitsInput(day.capacityUnits);
+                          setCapPurposeInput(
+                            (day.purpose as
+                              | "study"
+                              | "contingency"
+                              | "protected_revision"
+                              | "unavailable") || "study",
+                          );
+                        }
+                      }}
+                      className="rounded px-1.5 py-0.5 font-mono text-[11px] text-on-surface-variant hover:bg-surface-container hover:text-on-surface cursor-pointer tabular-nums"
+                      title="Edit day capacity"
+                    >
+                      {day.capacityUnits}d
+                    </button>
                   </div>
                   <div className="text-[11px] text-on-surface-variant mt-0.5">
                     {purposeBadge(day)}
                   </div>
+                  {editingCapacityDate === day.date && (
+                    <div className="mt-2 flex flex-col gap-1.5 rounded border border-outline-variant bg-surface-container-low p-2">
+                      <select
+                        aria-label="Day purpose"
+                        value={capPurposeInput}
+                        onChange={(e) => {
+                          const next = e.target.value as
+                            | "study"
+                            | "contingency"
+                            | "protected_revision"
+                            | "unavailable";
+                          setCapPurposeInput(next);
+                          if (next === "unavailable") setCapUnitsInput(0);
+                          else if (capUnitsInput === 0) setCapUnitsInput(1);
+                        }}
+                        className="h-7 rounded border border-outline-variant bg-surface px-1.5 text-[11px] text-on-surface"
+                      >
+                        <option value="study">Study</option>
+                        <option value="contingency">Buffer</option>
+                        <option value="protected_revision">Revision</option>
+                        <option value="unavailable">Unavailable</option>
+                      </select>
+                      <select
+                        aria-label="Capacity units"
+                        value={capUnitsInput}
+                        onChange={(e) => setCapUnitsInput(Number(e.target.value))}
+                        className="h-7 rounded border border-outline-variant bg-surface px-1.5 text-[11px] text-on-surface"
+                      >
+                        <option value={0}>0d (Off)</option>
+                        <option value={0.5}>0.5d (Half)</option>
+                        <option value={1}>1d (Full)</option>
+                        <option value={1.5}>1.5d</option>
+                        <option value={2}>2d</option>
+                      </select>
+                      <div className="flex justify-end gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setEditingCapacityDate(null)}
+                          className="rounded px-2 py-1 text-[11px] text-on-surface-variant hover:bg-surface-container cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={capSaving}
+                          onClick={async () => {
+                            setCapSaving(true);
+                            try {
+                              await updateDayCapacity({
+                                date: day.date,
+                                capacityUnits: capUnitsInput,
+                                purpose: capPurposeInput,
+                              });
+                              setEditingCapacityDate(null);
+                              await loadCalendar({
+                                silent: true,
+                                privacyFlag: privacy,
+                              });
+                            } finally {
+                              setCapSaving(false);
+                            }
+                          }}
+                          className="rounded bg-primary px-2 py-1 text-[11px] font-medium text-on-primary cursor-pointer disabled:opacity-50"
+                        >
+                          {capSaving ? "..." : "Set"}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex flex-col gap-1.5">
