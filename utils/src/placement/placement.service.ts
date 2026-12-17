@@ -8,6 +8,7 @@ import * as crypto from 'node:crypto';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { DatabaseService } from '../database/database.service';
 import {
+  dayCapacity,
   dsaAttempts,
   dsaProblems,
   dsaSessions,
@@ -17,6 +18,7 @@ import {
   goals,
   milestoneSchedule,
   milestones,
+  planVersions,
 } from '../database/schema';
 import {
   addDays,
@@ -1059,6 +1061,12 @@ export class PlacementService {
         .limit(1);
 
       if (mode === 'replace') {
+        await tx
+          .delete(milestones)
+          .where(eq(milestones.kind, 'dsa_question'));
+        await tx
+          .delete(goals)
+          .where(eq(goals.workspace, 'placement'));
         await tx.delete(dsaSheets);
       } else if (existing) {
         throw new ConflictException(
@@ -1094,6 +1102,95 @@ export class PlacementService {
           })),
         )
         .returning();
+
+      // If an active study plan exists, schedule the sheet's questions onto the calendar
+      const [head] = await tx
+        .select()
+        .from(planVersions)
+        .where(eq(planVersions.isCurrent, true))
+        .limit(1);
+
+      if (head && insertedProblems.length > 0) {
+        const [placementGoal] = await tx
+          .insert(goals)
+          .values({
+            workspace: 'placement',
+            title: sheet.title,
+            outcome: `Complete ${insertedProblems.length} placement problems by ${sheet.targetDate}`,
+            targetDate: sheet.targetDate,
+            isProtected: false,
+          })
+          .returning();
+
+        const today = todayInKolkata();
+        const scheduleStart = maxDate(today, sheet.startDate);
+        const capRows = await tx
+          .select()
+          .from(dayCapacity)
+          .where(eq(dayCapacity.planVersionId, head.id))
+          .orderBy(asc(dayCapacity.date));
+
+        let studyDates = capRows
+          .filter(
+            (c) =>
+              c.purpose === 'study' &&
+              c.date >= scheduleStart &&
+              c.date <= sheet.targetDate,
+          )
+          .map((c) => c.date);
+
+        if (studyDates.length === 0) {
+          const spanDays = Math.max(1, diffDays(scheduleStart, sheet.targetDate) + 1);
+          studyDates = Array.from({ length: spanDays }, (_, idx) =>
+            addDays(scheduleStart, idx),
+          );
+        }
+
+        const milestoneRows: Array<typeof milestones.$inferInsert> = [];
+        const scheduleRows: Array<typeof milestoneSchedule.$inferInsert> = [];
+        const problemLinks: Array<{ problemId: string; milestoneId: string }> = [];
+
+        for (let idx = 0; idx < insertedProblems.length; idx++) {
+          const problem = insertedProblems[idx];
+          const dateIdx = Math.min(
+            studyDates.length - 1,
+            Math.floor((idx * studyDates.length) / insertedProblems.length),
+          );
+          const scheduledDate = studyDates[dateIdx];
+          const mId = crypto.randomUUID();
+
+          milestoneRows.push({
+            id: mId,
+            goalId: placementGoal.id,
+            code: `DSA-${mId}`,
+            title: problem.title,
+            kind: 'dsa_question',
+            completionRule: 'full_estimate',
+            status: 'pending',
+            completedUnits: '0',
+          });
+          scheduleRows.push({
+            planVersionId: head.id,
+            milestoneId: mId,
+            startDate: scheduledDate,
+            dueDate: scheduledDate,
+            originalEstimateDays: '0.5',
+            remainingEstimateDays: '0.5',
+            policy: 'movable',
+            allocatedDays: { [scheduledDate]: 0.5 },
+          });
+          problemLinks.push({ problemId: problem.id, milestoneId: mId });
+        }
+
+        await tx.insert(milestones).values(milestoneRows);
+        await tx.insert(milestoneSchedule).values(scheduleRows);
+        for (const link of problemLinks) {
+          await tx
+            .update(dsaProblems)
+            .set({ milestoneId: link.milestoneId })
+            .where(eq(dsaProblems.id, link.problemId));
+        }
+      }
 
       return {
         imported: true,

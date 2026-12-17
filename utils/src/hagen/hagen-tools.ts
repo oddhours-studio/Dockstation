@@ -2588,7 +2588,7 @@ export class HagenTools {
               .max(31),
           })
           .strict(),
-        'Update study capacity (e.g. half a day 0.5, or 0 unavailable) for specific dates on the active plan.',
+        'Only use when the user explicitly asks to change daily capacity units (e.g. half-day 0.5) without clearing or moving scheduled tasks. To clear or free a date, ALWAYS use free_dates instead.',
         async ({ updates }) => {
           const [head] = await this.database.db
             .select()

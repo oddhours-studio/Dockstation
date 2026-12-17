@@ -10,6 +10,7 @@ import {
   Menu,
   PanelLeftClose,
   Sparkles,
+  Target,
   Users,
   X,
 } from "lucide-react";
@@ -35,6 +36,8 @@ function NavIcon({ id, active }: { id: string; active: boolean }) {
   switch (id) {
     case "home":
       return <Home className={cls} strokeWidth={strokeWidth} aria-hidden="true" />;
+    case "goals":
+      return <Target className={cls} strokeWidth={strokeWidth} aria-hidden="true" />;
     case "ce":
       return <Compass className={cls} strokeWidth={strokeWidth} aria-hidden="true" />;
     case "placement":
