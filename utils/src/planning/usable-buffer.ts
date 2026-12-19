@@ -11,7 +11,7 @@ export function usableBufferDays(
       day.purpose === 'contingency' &&
       !day.consumedAsContingency &&
       !newlyUsed.has(day.date)
-        ? total + Number(day.capacityUnits)
+        ? total + (Number(day.capacityUnits) || 1)
         : total,
     0,
   );

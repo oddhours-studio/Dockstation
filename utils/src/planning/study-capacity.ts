@@ -9,6 +9,8 @@ export function studyCapacity(day: {
   const units = Number(day.capacityUnits);
   if (day.purpose === 'unavailable' || (day.purpose === 'study' && units === 0))
     return { date: day.date, purpose: 'study', capacityUnits: units || 1 };
+  if (day.purpose === 'contingency' && units === 0)
+    return { date: day.date, purpose: 'contingency', capacityUnits: 1 };
   return {
     date: day.date,
     purpose: day.purpose as SchedulerDayCapacityInput['purpose'],

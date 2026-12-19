@@ -514,7 +514,10 @@ function tryPreserveExistingAllocations(
     if (
       !slot ||
       slot.purpose === 'unavailable' ||
-      (slot.purpose === 'protected_revision' && m.kind !== 'revision') ||
+      (slot.purpose === 'protected_revision' &&
+        m.kind !== 'revision' &&
+        m.kind !== 'assessment' &&
+        m.policy !== 'fixed') ||
       (m.policy === 'fixed' && compareDates(date, m.dueDate) > 0)
     ) {
       return null;
@@ -549,7 +552,11 @@ function isSlotEligible(
     return true;
   }
   if (slot.purpose === 'protected_revision') {
-    return m.kind === 'revision';
+    return (
+      m.kind === 'revision' ||
+      m.kind === 'assessment' ||
+      m.policy === 'fixed'
+    );
   }
   // Contingency days stay reserved during baseline creation, and are consumed in forecast mode
   // only when the milestone is pushed to/past its due date.

@@ -400,7 +400,13 @@ export function verifyPlanBundle(
   if (Array.isArray(data.capacity)) {
     const byDate = new Map<string, z.infer<typeof bundleCapacityEntrySchema>>();
     for (const c of data.capacity) {
-      byDate.set(c.date, c);
+      byDate.set(c.date, {
+        ...c,
+        capacityUnits:
+          c.purpose === 'contingency' && c.capacityUnits === 0
+            ? 1
+            : c.capacityUnits,
+      });
     }
     if (earliestDate && latestDate) {
       const capStart =
