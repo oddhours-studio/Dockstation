@@ -698,7 +698,6 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
         head && (await this.planningRepo.loadPlanSnapshot(head, tx));
 
       const datesElapsed =
-        selected.datesFreed.some((date) => date < this.clock.todayKolkata()) ||
         selected.placementCadence?.days.some(
           (day) => day.date < this.clock.todayKolkata(),
         ) ||
@@ -712,7 +711,7 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
           return Object.entries(milestone.allocatedDays).some(
             ([date, units]) =>
               date < this.clock.todayKolkata() &&
-              units !== (old?.allocatedDays?.[date] ?? 0),
+              units > (old?.allocatedDays?.[date] ?? 0),
           );
         });
       if (

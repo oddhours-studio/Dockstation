@@ -68,8 +68,6 @@ export function simulatePlanChange(
   const active = original.milestones.filter(isOpen);
   const byId = new Map(original.milestones.map((m) => [m.id, m]));
   const free = new Set(change.type === 'free_dates' ? change.dates : []);
-  if ([...free].some((date) => date < today))
-    throw new Error('Past dates cannot be freed.');
   const order = (a: (typeof active)[number], b: (typeof active)[number]) =>
     a.startDate.localeCompare(b.startDate) ||
     a.dueDate.localeCompare(b.dueDate) ||
