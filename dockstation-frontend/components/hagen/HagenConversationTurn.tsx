@@ -246,8 +246,12 @@ export const HagenConversationTurn = memo(function HagenConversationTurn({
       receipt.transaction === "committed" &&
       receipt.affectedRecords.length,
   );
+  const scheduleConstraint = run.status === "completed" && output?.outcome === "blocked" &&
+    run.forecasts?.some((forecast) => forecast.feasible === false);
   const failure = run.status === "failed" || output?.outcome === "blocked";
   const timestamp = new Intl.DateTimeFormat("en-IN", {
+    day: "numeric",
+    month: "short",
     hour: "numeric",
     minute: "2-digit",
     timeZone: "Asia/Kolkata",
@@ -280,7 +284,7 @@ export const HagenConversationTurn = memo(function HagenConversationTurn({
             )}
             {failure && (
               <span role="status" className="text-xs text-error">
-                Could not complete
+                {scheduleConstraint ? "Schedule constraint" : "Could not complete"}
               </span>
             )}
             {run.status === "cancelled" && (
@@ -346,6 +350,9 @@ export const HagenConversationTurn = memo(function HagenConversationTurn({
                 {forecast.label ?? "Schedule simulation"}
               </summary>
               <div className="mt-2 space-y-1.5 text-on-surface-variant">
+                {forecast.chapterCapacity && (
+                  <p>Checked from {formatIsoDate(forecast.chapterCapacity.asOf)} · {forecast.chapterCapacity.requiredStudyDays} study days needed, {forecast.chapterCapacity.availableStudyDays} available{forecast.chapterCapacity.additionalStudyDays > 0 ? ` · ${forecast.chapterCapacity.additionalStudyDays} short` : ""}</p>
+                )}
                 {forecast.target && (
                   <p>Requested finish {formatIsoDate(forecast.target)}</p>
                 )}
@@ -376,6 +383,9 @@ export const HagenConversationTurn = memo(function HagenConversationTurn({
               </div>
             </details>
           ))}
+          {scheduleConstraint && (
+            <button type="button" className="hagen-control" onClick={() => onDraft(run.originalRequest)}>Adjust request</button>
+          )}
           {output?.simulatedOptions?.map((option) => (
             <section
               key={option.optionId}
@@ -424,7 +434,7 @@ export const HagenConversationTurn = memo(function HagenConversationTurn({
                   {copied ? "Copied" : "Copy"}
                 </button>
               )}
-              {onRetry && failure && !receipts.length && (
+              {onRetry && failure && !scheduleConstraint && !receipts.length && (
                 <button
                   type="button"
                   className="hagen-control"

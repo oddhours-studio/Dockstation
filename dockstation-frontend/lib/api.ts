@@ -334,6 +334,8 @@ export interface HagenOptionSummary {
   bufferDaysBefore?: number;
   remainingBufferDays: number;
   protectedConflicts: string[];
+  alternativeForDeadline?: string;
+  deadlineOverride?: boolean;
   chapterSchedule?: {
     name: string;
     previousDeadline: string;
@@ -417,6 +419,8 @@ export interface HagenRunRecord {
     remainingBufferDays?: number | null;
     bufferDaysConsumed?: number;
     feasible?: boolean;
+    asOf?: string;
+    chapterCapacity?: { asOf: string; deadline: string; calendarDays: number; requiredStudyDays: number; availableStudyDays: number; additionalStudyDays: number } | null;
     conflicts: string[];
     movedMilestones: Array<{ code: string; title?: string; fromDue: string; toDue: string }>;
   }>;

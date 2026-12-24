@@ -50,6 +50,10 @@ export function OptionFacts({ option }: { option: HagenOptionSummary }) {
           </ul>
         </div>
       )}
+      {option.alternativeForDeadline && (
+        <p className="text-sm font-medium">Alternative — misses the requested {formatIsoDate(option.alternativeForDeadline)} deadline.</p>
+      )}
+      {option.deadlineOverride && <p className="text-xs text-on-surface-variant">Your requested deadline is used. Existing workload is preserved, even if the planned days are overbooked.</p>}
       {option.chapterSchedule && (
         <dl>
           <div>
@@ -72,7 +76,7 @@ export function OptionFacts({ option }: { option: HagenOptionSummary }) {
             </dd>
           </div>
           <div>
-            <dt className="inline">Forecast finish</dt>{" "}
+            <dt className="inline">{option.deadlineOverride ? "Scheduled finish" : "Forecast finish"}</dt>{" "}
             <dd className="inline font-medium">
               {formatIsoDate(option.chapterSchedule.forecastFinish)}
             </dd>
