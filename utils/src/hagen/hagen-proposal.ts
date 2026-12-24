@@ -7,12 +7,19 @@ export interface HagenOptionSummary {
   label: string;
   kind: 'apply_schedule' | 'keep_current';
   datesFreed: LocalDate[];
+  capacityIncreases?: {
+    date: LocalDate;
+    previousCapacityUnits: number;
+    capacityUnits: number;
+  }[];
   openedDates?: { date: LocalDate; capacityUnits: number }[];
   placementCadence?: PlacementCadence;
   bufferDaysConsumed: number;
   bufferDaysBefore?: number;
   remainingBufferDays: number;
   protectedConflicts: string[];
+  alternativeForDeadline?: LocalDate;
+  deadlineOverride?: boolean;
   chapterSchedule?: {
     name: string;
     previousDeadline: LocalDate;

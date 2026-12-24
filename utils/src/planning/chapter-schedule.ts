@@ -45,17 +45,17 @@ export function chapterScheduleMembers(
   return [...ids];
 }
 
-export function chapterDeadlineBlockers(
+export function chapterCapacityFacts(
   plan: SchedulerInput,
   ids: string[],
   today: string,
   deadline: string,
 ) {
-  if (deadline < today) return [];
+  if (deadline < today) return null;
   const chapter = new Set(ids);
   const remaining = plan.milestones.filter(unfinished);
   const work = remaining.filter((row) => chapter.has(row.id));
-  if (!work.length) return [];
+  if (!work.length) return null;
   const required =
     work.reduce((sum, row) => sum + toHalfUnits(row.remainingEstimateDays), 0) /
     2;
@@ -86,14 +86,39 @@ export function chapterDeadlineBlockers(
       0,
     ) / 2;
   const days = diffDays(today, deadline) + 1;
+  return {
+    asOf: today,
+    deadline,
+    calendarDays: days,
+    requiredStudyDays: required,
+    availableStudyDays: available,
+    additionalStudyDays: Math.max(0, required - available),
+    eligibleDays: eligible.length,
+  };
+}
+
+export function chapterDeadlineBlockers(
+  plan: SchedulerInput,
+  ids: string[],
+  today: string,
+  deadline: string,
+) {
+  const facts = chapterCapacityFacts(plan, ids, today, deadline);
+  if (!facts) return [];
+  const {
+    requiredStudyDays: required,
+    availableStudyDays: available,
+    calendarDays: days,
+  } = facts;
+  const chapter = new Set(ids);
   const blocked: string[] = [];
-  if (!eligible.length) {
+  if (!facts.eligibleDays) {
     blocked.push(
       `There is zero study capacity for this chapter across all ${days} calendar ${days === 1 ? 'day' : 'days'} from ${today} through ${deadline}. Its unfinished scheduled work needs ${required} study ${required === 1 ? 'day' : 'days'}. To use that deadline, specify which dates you can reopen and how much time you have on each.`,
     );
   } else if (available < required) {
     blocked.push(
-      `The chapter needs ${required} study days. Only ${available} remain through ${deadline} while other commitments keep their allocations.`,
+      `The chapter needs ${required} study days. Only ${available} remain through ${deadline} from ${today} while other commitments keep their allocations. The shortfall is ${facts.additionalStudyDays} study days.`,
     );
   }
   const rows = new Map(plan.milestones.map((row) => [row.id, row]));

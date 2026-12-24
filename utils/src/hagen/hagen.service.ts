@@ -58,6 +58,7 @@ import {
   type AgentExchange,
 } from './hagen.graph';
 import { HagenTools } from './hagen-tools';
+import { describeChapterForecast } from './hagen-chapter-response';
 import type {
   ApproveHagenProposalInput,
   CreateHagenRunInput,
@@ -76,6 +77,32 @@ const schedulePreviewSchema = z.object({
   bufferDaysConsumed: z.number().optional(),
   feasible: z.boolean().optional(),
   chapterBlockers: z.array(z.string()).optional(),
+  chapter: z.string().optional(),
+  asOf: z.string().optional(),
+  alreadyScheduled: z.boolean().optional(),
+  deadlineOverride: z.boolean().optional(),
+  alternativeFinish: z.string().optional(),
+  capacityIncreases: z
+    .array(
+      z.object({
+        date: z.string(),
+        previousCapacityUnits: z.number(),
+        capacityUnits: z.number(),
+      }),
+    )
+    .optional(),
+  chapterCapacity: z
+    .object({
+      asOf: z.string(),
+      deadline: z.string(),
+      requiredStudyDays: z.number(),
+      availableStudyDays: z.number(),
+      additionalStudyDays: z.number(),
+      calendarDays: z.number(),
+      eligibleDays: z.number(),
+    })
+    .nullable()
+    .optional(),
   conflicts: z.array(z.string()).default([]),
   movedMilestones: z
     .array(
@@ -374,6 +401,11 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
         const parsed = schedulePreviewSchema.safeParse(result.data);
         return parsed.success ? [parsed.data] : [];
       }) ?? [];
+    const uniqueForecasts = [
+      ...new Map(
+        forecasts.map((forecast) => [JSON.stringify(forecast), forecast]),
+      ).values(),
+    ];
     return {
       run: {
         id: run.id,
@@ -391,7 +423,7 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
         sanitizedError: run.sanitizedError,
         model: run.model,
         tokenUsage: run.tokenUsage,
-        forecasts,
+        forecasts: uniqueForecasts,
         activity:
           checkpoint?.exchanges.map(({ call, result }) => ({
             tool: call.name,
@@ -704,6 +736,9 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
         selected.openedDates?.some(
           ({ date }) => date < this.clock.todayKolkata(),
         ) ||
+        selected.capacityIncreases?.some(
+          ({ date }) => date < this.clock.todayKolkata(),
+        ) ||
         selected.schedulerOutput?.milestones.some((milestone) => {
           const old = snapshot?.schedules.find(
             (schedule) => schedule.milestoneId === milestone.milestoneId,
@@ -857,6 +892,34 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
           throw new ConflictException(
             'The requested study dates can no longer be reopened.',
           );
+        if (selected.capacityIncreases?.length) {
+          const increases = selected.capacityIncreases;
+          const capacities = new Map(
+            snapshot.capacities.map((day) => [day.date, studyCapacity(day)]),
+          );
+          if (
+            !selected.chapterScope ||
+            selected.placementCadence ||
+            new Set(increases.map((day) => day.date)).size !==
+              increases.length ||
+            increases.some(({ date, previousCapacityUnits, capacityUnits }) => {
+              const day = capacities.get(date);
+              return (
+                date < this.clock.todayKolkata() ||
+                day?.purpose !== 'study' ||
+                day.capacityUnits !== previousCapacityUnits ||
+                capacityUnits <= previousCapacityUnits ||
+                capacityUnits > 3 ||
+                !Number.isInteger(capacityUnits * 2) ||
+                selected.datesFreed.includes(date) ||
+                selected.openedDates?.some((entry) => entry.date === date)
+              );
+            })
+          )
+            throw new ConflictException(
+              'The requested chapter study capacity changed. Preview the plan again.',
+            );
+        }
         if (selected.chapterScope) {
           const { chapterScope: scope, chapterSchedule: objective } = selected;
           const oldSchedules = new Map(
@@ -875,6 +938,66 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
                   this.hashObject(row.allocatedDays))
             );
           });
+          if (selected.deadlineOverride) {
+            const statuses = new Map(
+              snapshot.milestones.map((row) => [row.id, row.status]),
+            );
+            const today = this.clock.todayKolkata();
+            const overridesValid =
+              output.milestones.length === snapshot.schedules.length &&
+              new Set(output.milestones.map((row) => row.milestoneId)).size ===
+                snapshot.schedules.length &&
+              output.milestones.every((row) => {
+                const old = oldSchedules.get(row.milestoneId);
+                if (
+                  !old ||
+                  Number(old.remainingEstimateDays) !==
+                    row.remainingEstimateDays
+                )
+                  return false;
+                const oldAlloc = old.allocatedDays ?? {};
+                if (
+                  !scope.milestoneIds.includes(row.milestoneId) ||
+                  ['completed', 'dropped'].includes(
+                    statuses.get(row.milestoneId) ?? '',
+                  )
+                ) {
+                  return (
+                    row.startDate === old.startDate &&
+                    row.dueDate === old.dueDate &&
+                    this.hashObject(row.allocatedDays) ===
+                      this.hashObject(oldAlloc)
+                  );
+                }
+                const past = (alloc: Record<string, number>) =>
+                  Object.fromEntries(
+                    Object.entries(alloc).filter(([date]) => date < today),
+                  );
+                const future = Object.entries(row.allocatedDays).filter(
+                  ([date]) => date >= today,
+                );
+                return (
+                  Boolean(objective?.approvedDeadline) &&
+                  row.dueDate <= objective!.approvedDeadline! &&
+                  this.hashObject(past(oldAlloc)) ===
+                    this.hashObject(past(row.allocatedDays)) &&
+                  future.every(
+                    ([date, units]) =>
+                      date <= row.dueDate &&
+                      units > 0 &&
+                      Number.isInteger(units * 2),
+                  ) &&
+                  future.reduce(
+                    (total, [, units]) => total + toHalfUnits(units),
+                    0,
+                  ) === toHalfUnits(row.remainingEstimateDays)
+                );
+              });
+            if (!overridesValid)
+              throw new ConflictException(
+                'The deadline proposal would modify existing progress or unrelated work. Preview it again.',
+              );
+          }
           if (
             !objective ||
             !preservesScope ||
@@ -949,6 +1072,7 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
             output,
             approvalReason: input.approvalReason,
             openedDates: selected.openedDates,
+            capacityIncreases: selected.capacityIncreases,
             placementCadence: selected.placementCadence,
           },
         );
@@ -963,7 +1087,9 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
             datesFreed: selected.datesFreed,
             openedDates: selected.openedDates,
             placementDays: selected.placementCadence?.days,
-            capacityIncreases: selected.placementCadence?.capacityIncreases,
+            capacityIncreases:
+              selected.capacityIncreases ??
+              selected.placementCadence?.capacityIncreases,
           },
           reason: input.approvalReason,
         });
@@ -995,7 +1121,10 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
               row?.allocatedDays?.[addition.date] !== 0.5
             );
           }) ||
-          selected.placementCadence?.capacityIncreases?.some(
+          [
+            ...(selected.capacityIncreases ?? []),
+            ...(selected.placementCadence?.capacityIncreases ?? []),
+          ].some(
             ({ date, capacityUnits }) =>
               !plan.capacities.some(
                 (day) =>
@@ -1557,12 +1686,18 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
       const report = this.executionSummary(checkpoint);
       const chapterForecast = checkpoint.exchanges
         .toReversed()
-        .find(({ call }) => call.name === 'reschedule_chapter')?.result;
-      const blockedChapter =
+        .find(
+          ({ call, result }) =>
+            call.name === 'reschedule_chapter' && 'data' in result,
+        )?.result;
+      const chapterPreview =
         chapterForecast && 'data' in chapterForecast
           ? schedulePreviewSchema.safeParse(chapterForecast.data).data
-              ?.chapterBlockers
           : undefined;
+      const chapterMessage =
+        chapterPreview && describeChapterForecast(chapterPreview);
+      const blockedChapter =
+        chapterPreview?.feasible === false ? chapterMessage : undefined;
       const cadence = proposal?.options.find(
         (option) => option.placementCadence,
       )?.placementCadence;
@@ -1576,28 +1711,46 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
           ? schedulePreviewSchema.safeParse(cadenceForecast.data).data
               ?.conflicts[0]
           : undefined;
-      const scheduleBlocker = blockedChapter?.join(' ') || cadenceBlocker;
+      const scheduleBlocker = blockedChapter || cadenceBlocker;
+      const alternativeProposal =
+        proposal?.options.some((option) => option.alternativeForDeadline) ??
+        false;
+      const overrideOption = proposal?.options.find(
+        (option) => option.deadlineOverride,
+      );
+      const overrideMessage = overrideOption?.chapterSchedule
+        ? `Ready to set ${overrideOption.chapterSchedule.name} to ${overrideOption.chapterSchedule.approvedDeadline}. Your remaining work and other commitments are unchanged. Approve to apply.`
+        : undefined;
       const approvalMessage = cadence
         ? describePlacementCadence(cadence)
         : `Ready for approval: ${selection?.label ?? proposal?.options[0]?.label}.`;
       const summary =
-        !confirmed && scheduleBlocker
-          ? scheduleBlocker
-          : confirmed
-            ? [
-                ...report,
-                ...(proposal || selection ? [approvalMessage] : []),
-                ...(answer.outcome === 'blocked' ||
-                answer.outcome === 'needs_clarification'
-                  ? [answer.summary]
-                  : failures.length && !report.length && !proposal && !selection
-                    ? [failures.at(-1)!]
-                    : []),
-              ].join(' ')
-            : answer.outcome === 'completed' ||
-                answer.outcome === 'approval_required'
-              ? `No requested change was verified. ${failures.at(-1) ?? 'Hagen did not produce an execution receipt or schedule proposal.'}`
-              : answer.summary;
+        overrideMessage ??
+        (chapterMessage &&
+        (blockedChapter || chapterPreview?.alreadyScheduled) &&
+        !receipts.length &&
+        (!proposal || alternativeProposal)
+          ? chapterMessage
+          : !confirmed && scheduleBlocker
+            ? scheduleBlocker
+            : confirmed
+              ? [
+                  ...report,
+                  ...(proposal || selection ? [approvalMessage] : []),
+                  ...(answer.outcome === 'blocked' ||
+                  answer.outcome === 'needs_clarification'
+                    ? [answer.summary]
+                    : failures.length &&
+                        !report.length &&
+                        !proposal &&
+                        !selection
+                      ? [failures.at(-1)!]
+                      : []),
+                ].join(' ')
+              : answer.outcome === 'completed' ||
+                  answer.outcome === 'approval_required'
+                ? `No requested change was verified. ${failures.at(-1) ?? 'Hagen did not produce an execution receipt or schedule proposal.'}`
+                : answer.summary);
       const options = proposal?.options ?? [];
       await this.publishWithFence(run.id, run.leaseToken, {
         basePlanVersionId: proposal?.basePlanVersionId ?? null,
@@ -1606,19 +1759,38 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
         options,
         explanation: {
           summary,
-          verifiedSummary: report.length ? report.join(' ') : undefined,
+          verifiedSummary:
+            [
+              ...report,
+              ...(overrideMessage
+                ? [overrideMessage]
+                : alternativeProposal && chapterMessage
+                  ? [chapterMessage]
+                  : []),
+            ].join(' ') || undefined,
           outcome:
-            !confirmed && scheduleBlocker
-              ? 'blocked'
-              : confirmed ||
-                  answer.outcome === 'answered' ||
-                  answer.outcome === 'needs_clarification'
-                ? answer.outcome
-                : 'blocked',
+            overrideOption || alternativeProposal
+              ? 'approval_required'
+              : !confirmed && chapterPreview?.alreadyScheduled
+                ? 'answered'
+                : !confirmed && scheduleBlocker
+                  ? 'blocked'
+                  : confirmed ||
+                      answer.outcome === 'answered' ||
+                      answer.outcome === 'needs_clarification'
+                    ? answer.outcome
+                    : 'blocked',
           recommendation:
-            !confirmed && scheduleBlocker ? undefined : answer.recommendation,
-          needsClarification: answer.outcome === 'needs_clarification',
+            overrideOption || chapterMessage || (!confirmed && scheduleBlocker)
+              ? undefined
+              : answer.recommendation,
+          needsClarification:
+            !overrideOption &&
+            !chapterMessage &&
+            answer.outcome === 'needs_clarification',
           clarificationQuestion:
+            !overrideOption &&
+            !chapterMessage &&
             answer.outcome === 'needs_clarification'
               ? answer.summary
               : undefined,

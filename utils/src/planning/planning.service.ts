@@ -1319,6 +1319,7 @@ export class PlanningService {
         allocatedDays: Record<string, number>;
       }>;
       openedDates?: { date: string; capacityUnits: number }[];
+      capacityIncreases?: { date: string; capacityUnits: number }[];
       placementCadence?: PlacementCadence;
     },
   ): Promise<PlanVersionRecord> {
@@ -1328,10 +1329,10 @@ export class PlanningService {
       params.openedDates?.map((day) => [day.date, day.capacityUnits]),
     );
     const increased = new Map(
-      params.placementCadence?.capacityIncreases?.map((day) => [
-        day.date,
-        day.capacityUnits,
-      ]),
+      [
+        ...(params.placementCadence?.capacityIncreases ?? []),
+        ...(params.capacityIncreases ?? []),
+      ].map((day) => [day.date, day.capacityUnits]),
     );
 
     await tx

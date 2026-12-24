@@ -42,6 +42,7 @@ import {
 import { PlacementService } from '../placement/placement.service';
 import { addDays, diffDays } from '../planning/date-utils';
 import {
+  chapterCapacityFacts,
   chapterDeadlineBlockers,
   chapterScheduleMembers,
 } from '../planning/chapter-schedule';
@@ -50,6 +51,7 @@ import {
   simulatePlanChange,
   type PlanChange,
 } from '../planning/plan-change-simulation';
+import { ownerChapterDeadline } from '../planning/owner-chapter-deadline';
 import { PlanningRepository } from '../planning/planning.repository';
 import { localDateSchema } from '../planning/planning.schemas';
 import { PlanningService } from '../planning/planning.service';
@@ -319,6 +321,7 @@ export class HagenTools {
     bulkScope?: z.output<typeof bulkScopeSchema>,
     dueRange?: { from?: string; to?: string },
     openedDates?: NonNullable<HagenOptionSummary['openedDates']>,
+    studyCapacityOverrides?: { date: string; capacityUnits: number }[],
   ) {
     const current = await this.plans.findCurrentPlanVersion();
     expect(current, 'There is no active Current Plan.');
@@ -349,6 +352,45 @@ export class HagenTools {
       input.capacities = input.capacities.map((day) =>
         openings.has(day.date)
           ? { ...day, purpose: 'study', capacityUnits: openings.get(day.date)! }
+          : day,
+      );
+    }
+    const capacityIncreases: NonNullable<
+      HagenOptionSummary['capacityIncreases']
+    > = [];
+    if (studyCapacityOverrides?.length) {
+      expect(
+        change.type === 'chapter_deadline',
+        'Extra study capacity requires a chapter-specific reschedule.',
+      );
+      const byDate = new Map(input.capacities.map((day) => [day.date, day]));
+      const distinct = new Set<string>();
+      for (const override of studyCapacityOverrides) {
+        const day = byDate.get(override.date);
+        expect(
+          day &&
+            override.date >= asOf &&
+            day.purpose === 'study' &&
+            !distinct.has(override.date) &&
+            !openedDates?.some((entry) => entry.date === override.date) &&
+            override.capacityUnits > day.capacityUnits &&
+            override.capacityUnits <= 3 &&
+            Number.isInteger(override.capacityUnits * 2),
+          'Choose distinct current or future study dates and an explicitly increased capacity (up to 3 study units per day).',
+        );
+        distinct.add(override.date);
+        capacityIncreases.push({
+          date: override.date,
+          previousCapacityUnits: day.capacityUnits,
+          capacityUnits: override.capacityUnits,
+        });
+      }
+      const increases = new Map(
+        capacityIncreases.map((day) => [day.date, day.capacityUnits]),
+      );
+      input.capacities = input.capacities.map((day) =>
+        increases.has(day.date)
+          ? { ...day, capacityUnits: increases.get(day.date)! }
           : day,
       );
     }
@@ -428,6 +470,96 @@ export class HagenTools {
         )
         .map((chapter) => chapter.milestoneId as string);
     }
+
+    const ownerOverride = () => {
+      if (
+        !propose ||
+        change.type !== 'chapter_deadline' ||
+        'earliest' in change.objective
+      )
+        return undefined;
+      const anchor = chapterDeadlineAnchor(input.milestones, change);
+      if (!anchor) return undefined;
+      const target =
+        'date' in change.objective
+          ? change.objective.date
+          : 'finishBy' in change.objective
+            ? change.objective.finishBy
+            : addDays(anchor.dueDate, change.objective.shiftDays);
+      if (target < asOf) return undefined;
+      const output = ownerChapterDeadline(
+        input,
+        change.milestoneIds,
+        anchor.id,
+        asOf,
+        target,
+      );
+      const original = new Map(input.milestones.map((row) => [row.id, row]));
+      const movedMilestones = output.milestones
+        .filter((row) => row.moved)
+        .map((row) => {
+          const before = original.get(row.milestoneId)!;
+          return {
+            code: row.code,
+            title: before.title,
+            fromStart: before.startDate,
+            fromDue: before.dueDate,
+            toStart: row.startDate,
+            toDue: row.dueDate,
+          };
+        });
+      const label = `Set ${scopeLabel} deadline to ${target}`;
+      const chapterSchedule = {
+        name: scopeLabel ?? anchor.title,
+        previousDeadline: anchor.dueDate,
+        requestedDeadline: target,
+        approvedDeadline: target,
+        forecastFinish: target,
+      };
+      return {
+        data: {
+          label,
+          chapter: scopeLabel,
+          target,
+          oldFinish: anchor.dueDate,
+          newFinish: target,
+          approvedDeadline: target,
+          deadlineOverride: true,
+          targetMet: true,
+          alreadyScheduled: !movedMilestones.length,
+          approvalRequired: movedMilestones.length > 0,
+          movedMilestones,
+          conflicts: [],
+        },
+        proposal: movedMilestones.length
+          ? {
+              basePlanVersionId: current.id,
+              factRevision: this.planning.computeFactRevision(snapshot),
+              options: [
+                {
+                  optionId: 'opt_apply_agent_plan',
+                  kind: 'apply_schedule' as const,
+                  label,
+                  datesFreed: [],
+                  protectedConflicts: [],
+                  bufferDaysConsumed: output.bufferDaysConsumed,
+                  remainingBufferDays: output.remainingBufferDays,
+                  movedMilestones,
+                  deadlineOverride: true,
+                  chapterSchedule,
+                  chapterScope: {
+                    deadlineMilestoneId: anchor.id,
+                    milestoneIds: change.milestoneIds,
+                  },
+                  ...(openedDates?.length && { openedDates }),
+                  ...(capacityIncreases.length && { capacityIncreases }),
+                  schedulerOutput: output,
+                },
+              ],
+            }
+          : undefined,
+      };
+    };
 
     const simulate = (useReserve: boolean) => {
       let candidate = simulatePlanChange(input, change, asOf, useReserve);
@@ -537,6 +669,10 @@ export class HagenTools {
       best.target && best.finish && (best.output || !best.conflicts.length)
         ? best.finish <= best.target
         : null;
+    if (change.type === 'chapter_deadline' && targetMet !== true) {
+      const override = ownerOverride();
+      if (override) return override;
+    }
     const approvedDeadline =
       change.type === 'chapter_deadline' &&
       targetMet &&
@@ -557,19 +693,21 @@ export class HagenTools {
       deadlineMilestoneId = chapterMilestone.milestoneId;
       const goal = input.goals.find((entry) => entry.id === original.goalId);
       if (goal?.isProtected && approvedDeadline > goal.targetDate)
-        return {
-          data: {
-            chapter: scopeLabel,
-            oldFinish: best.oldFinish,
-            target: best.target,
-            newFinish: best.finish,
-            targetMet: false,
-            feasible: false,
-            conflicts: [
-              `The deadline must remain within the protected target of ${goal.targetDate}.`,
-            ],
-          },
-        };
+        return (
+          ownerOverride() ?? {
+            data: {
+              chapter: scopeLabel,
+              oldFinish: best.oldFinish,
+              target: best.target,
+              newFinish: best.finish,
+              targetMet: false,
+              feasible: false,
+              conflicts: [
+                `The deadline must remain within the protected target of ${goal.targetDate}.`,
+              ],
+            },
+          }
+        );
       const blocks = input.dependencies.flatMap((edge) => {
         if (
           edge.successorId === original.id &&
@@ -615,17 +753,19 @@ export class HagenTools {
         ];
       });
       if (blocks.length)
-        return {
-          data: {
-            chapter: scopeLabel,
-            oldFinish: best.oldFinish,
-            target: best.target,
-            newFinish: best.finish,
-            targetMet: false,
-            feasible: false,
-            conflicts: blocks,
-          },
-        };
+        return (
+          ownerOverride() ?? {
+            data: {
+              chapter: scopeLabel,
+              oldFinish: best.oldFinish,
+              target: best.target,
+              newFinish: best.finish,
+              targetMet: false,
+              feasible: false,
+              conflicts: blocks,
+            },
+          }
+        );
       if (
         !Object.keys(chapterMilestone.allocatedDays).length &&
         chapterMilestone.startDate > approvedDeadline
@@ -709,6 +849,7 @@ export class HagenTools {
       ...(change.type === 'chapter_deadline' && {
         approvedDeadline,
         feasible: targetMet ?? Boolean(output),
+        alreadyScheduled: targetMet === true && !output,
       }),
       ...((change.type === 'bulk_deadline' || change.type === 'date_shift') && {
         feasible: targetMet ?? Boolean(output),
@@ -723,7 +864,18 @@ export class HagenTools {
       daysGained: best.daysGained,
       targetMet,
       ...(chapterBlockers.length && { chapterBlockers }),
+      ...(change.type === 'chapter_deadline' &&
+        best.target && {
+          chapterCapacity: chapterCapacityFacts(
+            input,
+            change.milestoneIds,
+            asOf,
+            best.target,
+          ),
+          asOf,
+        }),
       ...(openedDates?.length && { openedDates }),
+      ...(capacityIncreases.length && { capacityIncreases }),
       datesFreed,
       movedMilestones,
       conflicts:
@@ -739,7 +891,7 @@ export class HagenTools {
             ? [
                 `The selected work cannot finish by ${best.target} within the available study days. The earliest finish found was ${best.finish}.`,
               ]
-            : [...chapterBlockers, ...best.conflicts],
+            : [...new Set([...chapterBlockers, ...best.conflicts])],
       bufferDaysConsumed: output?.bufferDaysConsumed ?? 0,
       remainingBufferDays: output?.remainingBufferDays ?? null,
       approvalRequired: canPropose,
@@ -783,6 +935,7 @@ export class HagenTools {
                 protectedConflicts: [],
                 movedMilestones,
                 ...(openedDates?.length && { openedDates }),
+                ...(capacityIncreases.length && { capacityIncreases }),
                 ...(chapterSchedule && { chapterSchedule }),
                 ...(change.type === 'bulk_deadline' &&
                   change.finishBy && {
@@ -1574,6 +1727,20 @@ export class HagenTools {
               .min(1)
               .max(14)
               .optional(),
+            studyCapacityOverrides: z
+              .array(
+                z
+                  .object({
+                    date: localDateSchema,
+                    capacityUnits: halfDayUnitsSchema.refine(
+                      (units) => units > 0 && units <= 3,
+                    ),
+                  })
+                  .strict(),
+              )
+              .min(1)
+              .max(14)
+              .optional(),
             objective: z.union([
               z.object({ date: localDateSchema }).strict(),
               z.object({ finishBy: localDateSchema }).strict(),
@@ -1592,8 +1759,17 @@ export class HagenTools {
             propose: z.boolean(),
           })
           .strict(),
-        'Move only the identified CE chapter. Resolve and inspect it with find_chapters and get_chapter. Use date for an exact approved deadline, finishBy for a latest acceptable completion, shiftDays for a signed calendar-day shift of the approved deadline, or earliest=true for advice. Only include openStudyDates when the user explicitly gives both dates to reopen and study time for each (0.5 for a half study day or 1 for a full study day). It previews reopening those dates with the reschedule. Approval is required for changes.',
-        async ({ chapterId, objective, propose, openStudyDates }, ctx) => {
+        'Move only the identified CE chapter. Resolve and inspect it with find_chapters and get_chapter. Use date for an exact approved deadline, finishBy for a latest acceptable completion (including “around” or “something like”), shiftDays for a signed calendar-day shift of the approved deadline, or earliest=true for advice. For an explicit requested date change, propose the owner’s requested deadline even if the estimated work exceeds capacity or dependencies. The owner overrides planning constraints; no need to ask for extra time. An owner override schedules the target, not a forecast of achievable completion; preserve progress and unrelated work. For read-only questions, report actual feasibility. Only include openStudyDates when the user explicitly gives both dates to reopen and study time for each (0.5 for a half study day or 1 for a full study day). It previews reopening those dates with the reschedule. Use studyCapacityOverrides only if the owner explicitly states which dates and total study capacity per date they can commit to (1 is a normal study day, 2 doubles it). This simulates extra capacity together with the chapter change; never use update_day_capacity to make a blocked deadline feasible. Approval is required for changes.',
+        async (
+          {
+            chapterId,
+            objective,
+            propose,
+            openStudyDates,
+            studyCapacityOverrides,
+          },
+          ctx,
+        ) => {
           const chapter = await this.ce.getChapterDetail(chapterId);
           const milestoneIds = chapterStudyIds(chapter);
           expect(
@@ -1613,6 +1789,7 @@ export class HagenTools {
             undefined,
             undefined,
             openStudyDates,
+            studyCapacityOverrides,
           );
         },
       ),

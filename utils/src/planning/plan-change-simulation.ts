@@ -186,19 +186,16 @@ export function simulatePlanChange(
       ...unchanged(),
       conflicts: ['The chapter deadline is fixed.'],
     };
+  // An approved deadline is not evidence that enough future study time remains.
   if (
     deadlineChange &&
-    oldFinish === target &&
-    !('finishBy' in change.objective)
-  )
-    return unchanged();
-  if (deadlineChange && 'finishBy' in change.objective) {
-    const currentForecast = focus
-      .map((row) => Object.keys(row.allocatedDays).sort().at(-1) ?? row.dueDate)
-      .sort()
-      .at(-1)!;
-    if (currentForecast <= change.objective.finishBy)
-      return { ...unchanged(), finish: currentForecast };
+    target &&
+    target >= today &&
+    ('finishBy' in change.objective || oldFinish === target) &&
+    focus.every((row) => fitsExistingDeadline(row, target))
+  ) {
+    const currentForecast = focus.map(finishOf).sort().at(-1)!;
+    return { ...unchanged(), finish: currentForecast };
   }
   if (
     deadlineChange &&
