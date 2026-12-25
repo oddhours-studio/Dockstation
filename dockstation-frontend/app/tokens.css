@@ -1,25 +1,29 @@
 :root {
-  /* Core Field Notebook Palette */
-  --ds-pale-lavender: #F4EEFF;
-  --ds-soft-wash: #DCD6F7;
-  --ds-periwinkle: #A6B1E1;
-  --ds-deep-indigo: #424874;
+  /* Core Field Notebook Palette — rose garden */
+  --ds-van-dyke: #3D2B27;
+  --ds-puce: #BF7185;
+  --ds-pale-dogwood: #E2C2BC;
+  --ds-rose-quartz: #A99FBF;
+  --ds-english-violet: #443C5E;
 
   /* Semantic Surface & Ink Tokens */
-  --ds-surface: var(--ds-pale-lavender);
-  --ds-surface-low: #EBE3FC;
-  --ds-surface-container: var(--ds-soft-wash);
-  --ds-surface-high: #CED4F0;
-  --ds-on-surface: var(--ds-deep-indigo);
-  --ds-on-surface-variant: #52588A;
-  --ds-outline: #666D9E;
-  --ds-outline-variant: var(--ds-periwinkle);
-  --ds-on-primary: var(--ds-pale-lavender);
+  --ds-surface: var(--ds-pale-dogwood);
+  --ds-surface-low: color-mix(in srgb, var(--ds-pale-dogwood) 75%, white);
+  --ds-surface-container: color-mix(in srgb, var(--ds-rose-quartz) 50%, var(--ds-pale-dogwood));
+  --ds-surface-high: var(--ds-rose-quartz);
+  --ds-on-surface: var(--ds-english-violet);
+  --ds-on-surface-variant: color-mix(in srgb, var(--ds-van-dyke) 88%, var(--ds-puce));
+  --ds-outline: color-mix(in srgb, var(--ds-english-violet) 60%, var(--ds-puce));
+  --ds-outline-variant: var(--ds-puce);
+  --ds-primary: var(--ds-english-violet);
+  --ds-on-primary: var(--ds-pale-dogwood);
+  --ds-scrim: color-mix(in srgb, var(--ds-primary) 26%, transparent);
 
   /* Semantic Status */
-  --ds-success: #2D6A4F;
-  --ds-warning: #8F4A00;
-  --ds-error: #9B2226;
+  --ds-success: #214C39;
+  --ds-on-success: var(--ds-surface-low);
+  --ds-warning: #633400;
+  --ds-error: #761721;
 
   /* Layout Dimensions (measured from Stitch home_the_week_ahead & home_phone) */
   --ds-sidebar-width: 240px;
@@ -32,7 +36,7 @@
   --ds-radius-sm: 4px;
   --ds-radius: 8px;
   --ds-radius-md: 12px;
-  --ds-focus-ring: 2px solid var(--ds-deep-indigo);
+  --ds-focus-ring: 2px solid var(--ds-primary);
 
   /* Motion Timings */
   --ds-duration-state: 120ms;

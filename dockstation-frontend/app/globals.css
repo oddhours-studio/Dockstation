@@ -10,9 +10,10 @@
   --color-on-surface-variant: var(--ds-on-surface-variant);
   --color-outline: var(--ds-outline);
   --color-outline-variant: var(--ds-outline-variant);
-  --color-primary: var(--ds-deep-indigo);
+  --color-primary: var(--ds-primary);
   --color-on-primary: var(--ds-on-primary);
   --color-success: var(--ds-success);
+  --color-on-success: var(--ds-on-success);
   --color-warning: var(--ds-warning);
   --color-error: var(--ds-error);
 
@@ -26,6 +27,21 @@ body {
   background-color: var(--ds-surface);
   color: var(--ds-on-surface);
   font-family: var(--font-sans);
+}
+
+/* Grade the login illustration with the active palette without baking a new JPEG. */
+.ds-photo-grade {
+  isolation: isolate;
+  background: linear-gradient(
+    155deg,
+    var(--ds-english-violet) 0%,
+    var(--ds-puce) 48%,
+    var(--ds-van-dyke) 100%
+  );
+}
+
+.ds-photo-grade > img {
+  mix-blend-mode: luminosity;
 }
 
 :focus-visible {

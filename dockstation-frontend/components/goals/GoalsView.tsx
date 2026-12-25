@@ -19,6 +19,7 @@ import {
   getGoalsOverview,
   getPlacementTemplates,
   getPlanTemplates,
+  repairPlacementCalendar,
   type GoalsOverviewResponse,
   type PlanTemplateItem,
   type SheetTemplateItem,
@@ -46,6 +47,7 @@ export function GoalsView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [repairPending, setRepairPending] = useState(false);
 
   // Import dialog state
   const [dialogKind, setDialogKind] = useState<"plan" | "sheet" | null>(null);
@@ -103,6 +105,25 @@ export function GoalsView() {
   const hasPlan = Boolean(overview?.planSummary.hasPlan);
   const primarySheet = overview?.sheets[0] ?? null;
   const hasSheet = Boolean(primarySheet);
+
+  async function handleRepairPlacement() {
+    setRepairPending(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await repairPlacementCalendar();
+      setNotice(`Scheduled ${result.scheduledCount} coding questions on the calendar.`);
+      await loadData(true);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "unauthorized") {
+        markExpired();
+      } else {
+        setError(err instanceof Error ? err.message : "Unable to repair coding calendar.");
+      }
+    } finally {
+      setRepairPending(false);
+    }
+  }
 
   async function handleExportPlan() {
     try {
@@ -264,6 +285,16 @@ export function GoalsView() {
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
+              {hasPlan && (overview?.planSummary.unscheduledPlacementProblems ?? 0) > 0 && (
+                <button
+                  type="button"
+                  disabled={repairPending}
+                  onClick={() => void handleRepairPlacement()}
+                  className="inline-flex h-10 items-center rounded-[8px] border border-outline-variant bg-surface px-3 font-sans text-[14px] font-medium text-on-surface hover:bg-surface-container disabled:opacity-50 cursor-pointer"
+                >
+                  {repairPending ? "Scheduling…" : "Repair calendar"}
+                </button>
+              )}
               {hasSheet && (
                 <button
                   type="button"

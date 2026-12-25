@@ -104,6 +104,7 @@ const schedulePreviewSchema = z.object({
     .nullable()
     .optional(),
   conflicts: z.array(z.string()).default([]),
+  warnings: z.array(z.string()).optional(),
   movedMilestones: z
     .array(
       z.object({
@@ -730,6 +731,7 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
         head && (await this.planningRepo.loadPlanSnapshot(head, tx));
 
       const datesElapsed =
+        selected.datesFreed.some((date) => date < this.clock.todayKolkata()) ||
         selected.placementCadence?.days.some(
           (day) => day.date < this.clock.todayKolkata(),
         ) ||
@@ -1721,9 +1723,13 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
       const overrideMessage = overrideOption?.chapterSchedule
         ? `Ready to set ${overrideOption.chapterSchedule.name} to ${overrideOption.chapterSchedule.approvedDeadline}. Your remaining work and other commitments are unchanged. Approve to apply.`
         : undefined;
+      const proposalWarnings = proposal?.options[0]?.protectedConflicts ?? [];
       const approvalMessage = cadence
         ? describePlacementCadence(cadence)
-        : `Ready for approval: ${selection?.label ?? proposal?.options[0]?.label}.`;
+        : [
+            `Ready for approval: ${selection?.label ?? proposal?.options[0]?.label}.`,
+            ...proposalWarnings,
+          ].join(' ');
       const summary =
         overrideMessage ??
         (chapterMessage &&

@@ -457,6 +457,12 @@ export class HagenTools {
         )
         .map((row) => row.id);
     }
+    if (change.type === 'date_shift') {
+      change.reflow =
+        'shiftDays' in change.objective && change.objective.shiftDays > 0 &&
+        !dueRange &&
+        (bulkScope?.type === 'all' || bulkScope?.type === 'workspace' || bulkScope?.type === 'goal');
+    }
     if (change.type === 'date_shift' && change.milestoneIds.length) {
       const markers = await this.rows(
         ceChapters,
@@ -680,6 +686,7 @@ export class HagenTools {
         ? best.target
         : null;
     const output = best.output;
+    const scheduleWarnings = 'warnings' in best ? best.warnings ?? [] : [];
     let deadlineMilestoneId: string | undefined;
     if (output && change.type === 'chapter_deadline' && approvedDeadline) {
       const original = chapterDeadlineAnchor(input.milestones, change);
@@ -824,7 +831,9 @@ export class HagenTools {
                     ? 'Swap the two milestone deadlines'
                     : 'deadline' in change.objective
                       ? `Set ${scopeLabel} to ${change.objective.deadline}`
-                      : `Move ${scopeLabel} ${Math.abs(change.objective.shiftDays)} days ${change.objective.shiftDays < 0 ? 'earlier' : 'later'}`
+                      : change.reflow
+                        ? `Reschedule ${scopeLabel} ${Math.abs(change.objective.shiftDays)} day(s) ${change.objective.shiftDays < 0 ? 'earlier' : 'later'} using available study time`
+                        : `Move ${scopeLabel} ${Math.abs(change.objective.shiftDays)} days ${change.objective.shiftDays < 0 ? 'earlier' : 'later'}`
                 : `Free ${datesFreed.join(', ')}`;
     const canPropose = Boolean(
       propose &&
@@ -878,6 +887,7 @@ export class HagenTools {
       ...(capacityIncreases.length && { capacityIncreases }),
       datesFreed,
       movedMilestones,
+      ...(scheduleWarnings.length && { warnings: scheduleWarnings }),
       conflicts:
         change.type === 'chapter_deadline' && targetMet === false && output
           ? chapterBlockers.length
@@ -932,7 +942,7 @@ export class HagenTools {
                 datesFreed,
                 bufferDaysConsumed: output.bufferDaysConsumed,
                 remainingBufferDays: output.remainingBufferDays,
-                protectedConflicts: [],
+                protectedConflicts: scheduleWarnings,
                 movedMilestones,
                 ...(openedDates?.length && { openedDates }),
                 ...(capacityIncreases.length && { capacityIncreases }),
@@ -1690,7 +1700,7 @@ export class HagenTools {
             propose: z.boolean(),
           })
           .strict(),
-        'Simulate freeing dates or postponing their work. Completed work stays recorded. Set propose=true only when asked for an actionable schedule change. Returns moves, conflicts, reserve impact and an approval-ready proposal when feasible.',
+        'Simulate freeing dates or postponing their work. Reflows remaining study and coding work across future open days if necessary, without changing recorded progress or capacity. Internal study deadlines may move, including assessments with an explicit warning; fixed social commitments remain anchored. Review any target risks in warnings. Completed work stays recorded. Set propose=true only when asked for an actionable schedule change. Returns moves, conflicts, reserve impact and an approval-ready proposal when feasible.',
         ({ dates, propose }, ctx) =>
           this.schedule({ type: 'free_dates', dates }, ctx.asOf, propose),
       ),
@@ -1888,7 +1898,7 @@ export class HagenTools {
                 args.scope.ids[0] !== args.scope.ids[1] &&
                 !args.dueRange),
           ),
-        'Preview an explicit goal, subject, workspace, or milestone selection. Use goal for a named phase. Use finishBy for an inclusive date or finishByMonth with month and the year if given; if omitted, the backend picks the next occurrence relative to today. Other options are shiftDays, exact deadline, or swap. dueRange filters current due dates. Use type=all only for all workspaces. Changes require approval.',
+        'Preview an explicit goal, subject, workspace, or milestone selection. Use goal for a named phase. Use finishBy for an inclusive date or finishByMonth with month and the year if given; if omitted, the backend picks the next occurrence relative to today. Other options are shiftDays, exact deadline, or swap. Broad relative moves can reflow selected remaining work into available future dates when a literal shift would overbook the calendar; report any warnings and show the actual proposed finish. dueRange filters current due dates. Use type=all only for all workspaces. Changes require approval.',
         async (
           {
             scope,

@@ -30,6 +30,8 @@ import {
   getMondayOfWeekIso,
   getTodayKolkataIso,
 } from "@/lib/format";
+import { monthBounds, monthTitle, shiftMonth } from "@/lib/calendar-month";
+import { MonthlyCalendar } from "./MonthlyCalendar";
 import { useFocusRevalidation } from "@/lib/useFocusRevalidation";
 
 interface CalendarWorkspaceViewProps {
@@ -73,9 +75,7 @@ function PlacementDay({ day }: { day: CalendarDay }) {
 export function CalendarWorkspaceView({ mode }: CalendarWorkspaceViewProps) {
   const { markExpired } = useAuth();
   const [privacy, setPrivacy] = useState(false);
-  const [weekStart, setWeekStart] = useState(() =>
-    getMondayOfWeekIso(getTodayKolkataIso()),
-  );
+  const [view, setView] = useState<"month" | "week">("month");
   const [selectedDay, setSelectedDay] = useState(() => getTodayKolkataIso());
   const [asOfDate, setAsOfDate] = useState(() => getTodayKolkataIso());
 
@@ -99,7 +99,11 @@ export function CalendarWorkspaceView({ mode }: CalendarWorkspaceViewProps) {
     privacyRef.current = privacy;
   }, [privacy]);
 
-  const weekEnd = useMemo(() => addDaysIso(weekStart, 6), [weekStart]);
+  const weekStart = getMondayOfWeekIso(selectedDay);
+  const weekEnd = addDaysIso(weekStart, 6);
+  const month = monthBounds(selectedDay);
+  const rangeStart = view === "month" ? month.start : weekStart;
+  const rangeEnd = view === "month" ? month.end : weekEnd;
 
   const loadCalendar = useCallback(
     async (options?: { silent?: boolean; privacyFlag?: boolean }) => {
@@ -115,7 +119,7 @@ export function CalendarWorkspaceView({ mode }: CalendarWorkspaceViewProps) {
       }
 
       try {
-        const calRes = await getCalendar(weekStart, weekEnd, {
+        const calRes = await getCalendar(rangeStart, rangeEnd, {
           workspace: mode === "ce" ? "ce" : undefined,
           privacy: priv,
         });
@@ -162,7 +166,7 @@ export function CalendarWorkspaceView({ mode }: CalendarWorkspaceViewProps) {
         }
       }
     },
-    [markExpired, mode, privacy, weekEnd, weekStart],
+    [markExpired, mode, privacy, rangeEnd, rangeStart],
   );
 
   useEffect(() => {
@@ -170,7 +174,7 @@ export function CalendarWorkspaceView({ mode }: CalendarWorkspaceViewProps) {
       void loadCalendar({ silent: false, privacyFlag: privacy });
     }, 0);
     return () => clearTimeout(id);
-  }, [loadCalendar, privacy, weekStart]);
+  }, [loadCalendar, privacy]);
 
   useFocusRevalidation(() => {
     void loadCalendar({ silent: true, privacyFlag: privacy });
@@ -227,14 +231,13 @@ export function CalendarWorkspaceView({ mode }: CalendarWorkspaceViewProps) {
           </div>
           <div className="flex flex-wrap items-center gap-3 mt-1">
             <h1 className="font-display text-[34px] leading-[1.08] lg:text-[42px] text-on-surface tabular-nums">
-              {formatIsoDate(weekStart)} – {formatIsoDate(weekEnd)}
+              {view === "month" ? monthTitle(selectedDay) : `${formatIsoDate(weekStart)} – ${formatIsoDate(weekEnd)}`}
             </h1>
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => {
                   const today = getTodayKolkataIso();
-                  setWeekStart(getMondayOfWeekIso(today));
                   setSelectedDay(today);
                 }}
                 className="px-2.5 py-1 rounded bg-surface-container text-[12px] font-medium text-on-surface"
@@ -243,11 +246,9 @@ export function CalendarWorkspaceView({ mode }: CalendarWorkspaceViewProps) {
               </button>
               <button
                 type="button"
-                aria-label="Previous week"
+                aria-label={`Previous ${view}`}
                 onClick={() => {
-                  const prev = addDaysIso(weekStart, -7);
-                  setWeekStart(prev);
-                  setSelectedDay(prev);
+                  setSelectedDay((date) => view === "month" ? shiftMonth(date, -1) : addDaysIso(date, -7));
                 }}
                 className="w-8 h-8 rounded border border-outline-variant inline-flex items-center justify-center text-on-surface"
               >
@@ -255,11 +256,9 @@ export function CalendarWorkspaceView({ mode }: CalendarWorkspaceViewProps) {
               </button>
               <button
                 type="button"
-                aria-label="Next week"
+                aria-label={`Next ${view}`}
                 onClick={() => {
-                  const next = addDaysIso(weekStart, 7);
-                  setWeekStart(next);
-                  setSelectedDay(next);
+                  setSelectedDay((date) => view === "month" ? shiftMonth(date, 1) : addDaysIso(date, 7));
                 }}
                 className="w-8 h-8 rounded border border-outline-variant inline-flex items-center justify-center text-on-surface"
               >
@@ -270,6 +269,9 @@ export function CalendarWorkspaceView({ mode }: CalendarWorkspaceViewProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-outline-variant p-0.5" aria-label="Calendar view">
+            {(["month", "week"] as const).map((option) => <button type="button" key={option} aria-pressed={view === option} onClick={() => { setView(option); setEditingCapacityDate(null); }} className={`px-3 py-1.5 rounded-md text-xs font-medium capitalize ${view === option ? "bg-primary text-on-primary" : "text-on-surface-variant hover:bg-surface-container"}`}>{option}</button>)}
+          </div>
           <div
             className="flex items-center gap-1"
             role="tablist"
@@ -341,7 +343,7 @@ export function CalendarWorkspaceView({ mode }: CalendarWorkspaceViewProps) {
         </div>
       </section>
 
-      {loading ? (
+      {loading || (calendar && (calendar.from !== rangeStart || calendar.to !== rangeEnd) && !error) ? (
         <p className="py-6 text-[14px] text-on-surface-variant">
           Loading calendar...
         </p>
@@ -364,12 +366,12 @@ export function CalendarWorkspaceView({ mode }: CalendarWorkspaceViewProps) {
             No base plan yet
           </h2>
           <p className="text-[13px] text-on-surface-variant">
-            No base plan exists for {formatIsoDate(weekStart)} –{" "}
-            {formatIsoDate(weekEnd)}. Create a base plan before scheduling
+            No base plan exists for {formatIsoDate(rangeStart)} –{" "}
+            {formatIsoDate(rangeEnd)}. Create a base plan before scheduling
             changes.
           </p>
         </div>
-      ) : calendar.days.length === 0 ? (
+      ) : view === "week" && calendar.days.length === 0 ? (
         <div className="rounded border border-outline-variant bg-surface-container/30 p-6 flex flex-col gap-2">
           <h2 className="font-display text-[24px] text-on-surface">
             Nothing scheduled
@@ -421,6 +423,9 @@ export function CalendarWorkspaceView({ mode }: CalendarWorkspaceViewProps) {
             </div>
           )}
 
+          {view === "month" ? (
+            <MonthlyCalendar days={calendar.days} compare={compare} chapters={ceChapters} selected={selectedDay} today={asOfDate} mode={mode} privacy={privacy} onSelect={setSelectedDay} onWeek={() => setView("week")} />
+          ) : (<>
           {/* DESKTOP 7-DAY DATE GRID */}
           <section
             aria-label="Weekly date agenda"
@@ -756,6 +761,7 @@ export function CalendarWorkspaceView({ mode }: CalendarWorkspaceViewProps) {
             )}
           </section>
 
+          </>)}
           {/* BASE VS CURRENT DEADLINE COMPARISON (Collapsed by default for quiet UI) */}
           {compare?.milestones && compare.milestones.length > 0 && (
             <section

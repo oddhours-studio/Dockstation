@@ -612,7 +612,7 @@ export function PlacementPrepView() {
                           }
                           className={`size-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
                             isSolved
-                              ? "bg-success border-success text-white"
+                              ? "bg-success border-success text-on-success"
                               : "border-outline-variant bg-surface hover:border-primary"
                           }`}
                         >

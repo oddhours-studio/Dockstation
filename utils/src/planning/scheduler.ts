@@ -54,6 +54,7 @@ export interface SchedulerDayCapacityInput {
 export interface SchedulerInput {
   mode: 'baseline' | 'forecast';
   allowEarlyContingency?: boolean;
+  deadlinePriority?: boolean;
   goals: SchedulerGoalInput[];
   milestones: SchedulerMilestoneInput[];
   dependencies: SchedulerDependencyInput[];
@@ -225,6 +226,10 @@ export function computeSchedule(input: SchedulerInput): SchedulerOutput {
   const compareMilestoneTieBreak = (aId: string, bId: string): number => {
     const a = milestoneMap.get(aId)!;
     const b = milestoneMap.get(bId)!;
+    if (input.deadlinePriority) {
+      const deadlineCmp = compareDates(a.dueDate, b.dueDate);
+      if (deadlineCmp !== 0) return deadlineCmp;
+    }
     const startCmp = compareDates(a.startDate, b.startDate);
     if (startCmp !== 0) return startCmp;
     const dueCmp = compareDates(a.dueDate, b.dueDate);
@@ -310,14 +315,19 @@ export function computeSchedule(input: SchedulerInput): SchedulerOutput {
 
     const neededHalf = toHalfUnits(m.remainingEstimateDays);
     if (neededHalf === 0) {
+      // During recovery a zero-work marker must still follow its prerequisites.
+      const startDate = input.deadlinePriority && earliestFromDeps
+        ? maxDate(m.startDate, earliestFromDeps)
+        : m.startDate;
+      const dueDate = maxDate(m.dueDate, startDate);
       scheduledMap.set(m.id, {
         milestoneId: m.id,
         code: m.code,
-        startDate: m.startDate,
-        dueDate: m.dueDate,
+        startDate,
+        dueDate,
         remainingEstimateDays: 0,
         allocatedDays: {},
-        moved: false,
+        moved: startDate !== m.startDate || dueDate !== m.dueDate,
       });
       continue;
     }

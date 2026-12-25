@@ -34,7 +34,7 @@ export function SignedOutShell({ children }: { children: ReactNode }) {
 
       {/* Right 50vw: Full-height Lighthouse Art */}
       <div className="hidden md:block h-full w-full p-3">
-        <div className="h-full w-full overflow-hidden rounded-[16px]">
+        <div className="ds-photo-grade h-full w-full overflow-hidden rounded-[16px]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/art/lighthouse-login.jpg"

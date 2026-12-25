@@ -69,7 +69,7 @@ function fixture(remaining = 5): SchedulerInput {
   };
 }
 
-function toolsFor(input: SchedulerInput) {
+function toolsFor(input: SchedulerInput, tool = 'reschedule_chapter') {
   const snapshot = {
     schedules: input.milestones.map((m) => ({ ...m, milestoneId: m.id })),
     capacities: input.capacities,
@@ -105,12 +105,36 @@ function toolsFor(input: SchedulerInput) {
     { hagenPythonEnabled: false } as never,
     {} as never,
   );
-  return tools.registry().reschedule_chapter;
+  return tools.registry()[tool];
 }
 
 const ctx = { asOf: TODAY, key: 'fixture', results: [] };
 
 describe('Hagen chapter deadline recovery', () => {
+  it('offers an approval-ready free-date proposal even when an internal study deadline was fixed', async () => {
+    const input = fixture();
+    const fixed = input.milestones[1];
+    fixed.remainingEstimateDays = 4;
+    fixed.originalEstimateDays = 4;
+    fixed.allocatedDays = { [TODAY]: 4 };
+    const result = await toolsFor(input, 'free_dates').run(
+      { dates: [TODAY], propose: true },
+      ctx,
+    );
+    expect(result.data).toMatchObject({
+      approvalRequired: true,
+      datesFreed: [TODAY],
+      conflicts: [],
+    });
+    const option = result.proposal?.options[0];
+    expect(option?.schedulerOutput?.ok).toBe(true);
+    expect(
+      option?.schedulerOutput?.milestones.find(
+        (row) => row.milestoneId === fixed.id,
+      )?.allocatedDays[TODAY],
+    ).toBeUndefined();
+  });
+
   it('uses the current date and counts only unreserved study capacity', () => {
     expect(
       chapterCapacityFacts(fixture(11.5), [milestoneId], TODAY, '2026-12-28'),

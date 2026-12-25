@@ -108,6 +108,12 @@ export class PlanningController {
     return this.planningService.getGoalsOverview();
   }
 
+  @Post('plans/repair-placement-calendar')
+  @HttpCode(HttpStatus.OK)
+  repairPlacementCalendar() {
+    return this.planningService.repairPlacementCalendar();
+  }
+
   @Get('plans/track')
   getActiveTrack() {
     return this.planningService.getActiveTrack();

@@ -1264,6 +1264,7 @@ export interface GoalsOverviewResponse {
   track: StudyTrackRecord | null;
   planSummary: {
     hasPlan: boolean;
+    unscheduledPlacementProblems?: number;
     versionNumber: number | null;
     approvalReason: string | null;
     totalMilestones: number;
@@ -1406,4 +1407,8 @@ export function exportPlacementSheet(
     `/placement/sheets/${sheetId}/export`,
     { method: "GET" },
   );
+}
+
+export function repairPlacementCalendar(): Promise<{ scheduledCount: number }> {
+  return apiFetch("/plans/repair-placement-calendar", { method: "POST" });
 }

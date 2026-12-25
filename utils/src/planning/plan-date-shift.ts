@@ -5,6 +5,7 @@ export type DateShift = {
   type: 'date_shift';
   milestoneIds: string[];
   deadlineMarkers?: string[];
+  reflow?: boolean;
   objective:
     | { shiftDays: number }
     | { deadline: string }

@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
-  <rect width="128" height="128" rx="28" fill="#25294A"/>
-  <circle cx="96" cy="30" r="2.5" fill="#F4EEFF" opacity="0.8"/>
-  <circle cx="28" cy="36" r="2" fill="#A6B1E1" opacity="0.7"/>
-  <circle cx="46" cy="22" r="1.5" fill="#F4EEFF" opacity="0.6"/>
-  <path d="M56 38 L120 58 L120 78 L56 46 Z" fill="#F6D365" opacity="0.32"/>
-  <path d="M0 94 Q32 88 64 94 T128 94 L128 128 L0 128 Z" fill="#424874"/>
-  <path d="M10 98 Q36 82 68 96 L68 104 L10 104 Z" fill="#354A44"/>
-  <path d="M44 92 L48 48 L58 48 L62 92 Z" fill="#F4EEFF"/>
-  <path d="M47 64 L59 64 L60 72 L46 72 Z" fill="#424874"/>
-  <rect x="46" y="37" width="14" height="11" rx="2" fill="#FDE68A"/>
-  <path d="M44 37 L53 27 L62 37 Z" fill="#424874"/>
+  <rect width="128" height="128" rx="28" fill="#3D2B27"/>
+  <circle cx="96" cy="30" r="2.5" fill="#E2C2BC" opacity="0.8"/>
+  <circle cx="28" cy="36" r="2" fill="#A99FBF" opacity="0.7"/>
+  <circle cx="46" cy="22" r="1.5" fill="#E2C2BC" opacity="0.6"/>
+  <path d="M56 38 L120 58 L120 78 L56 46 Z" fill="#BF7185" opacity="0.32"/>
+  <path d="M0 94 Q32 88 64 94 T128 94 L128 128 L0 128 Z" fill="#443C5E"/>
+  <path d="M10 98 Q36 82 68 96 L68 104 L10 104 Z" fill="#A99FBF"/>
+  <path d="M44 92 L48 48 L58 48 L62 92 Z" fill="#E2C2BC"/>
+  <path d="M47 64 L59 64 L60 72 L46 72 Z" fill="#443C5E"/>
+  <rect x="46" y="37" width="14" height="11" rx="2" fill="#E2C2BC"/>
+  <path d="M44 37 L53 27 L62 37 Z" fill="#443C5E"/>
 </svg>

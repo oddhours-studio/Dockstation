@@ -68,6 +68,10 @@ import {
 } from './scheduler';
 import { studyCapacity } from './study-capacity';
 import type { PlacementCadence } from './placement-cadence';
+import {
+  lockPlanImports,
+  scheduleUnlinkedPlacementProblems,
+} from './placement-import-schedule';
 
 @Injectable()
 export class PlanningService {
@@ -75,6 +79,7 @@ export class PlanningService {
 
   async createBasePlan(input: CreateBasePlanInput) {
     return this.repo.db.transaction(async (tx) => {
+      await lockPlanImports(tx);
       const existingBase = await this.repo.findBasePlanVersion(tx);
       if (existingBase) {
         throw new ConflictException(
@@ -247,6 +252,8 @@ export class PlanningService {
           consumedAsContingency: false,
         })),
       );
+
+      await scheduleUnlinkedPlacementProblems(tx, version.id);
 
       await this.repo.appendChangeEvent(tx, {
         entityType: 'plan_version',
@@ -1183,7 +1190,39 @@ export class PlanningService {
           solved.add(problem.id);
     }
 
-    const days = capacities.map((cap) => {
+    // A placement sheet can extend beyond the study capacity window. Its
+    // scheduled questions must still be visible without inventing study capacity.
+    const calendarDays = new Map(
+      capacities.map((cap) => [
+        cap.date,
+        {
+          ...studyCapacity(cap),
+          consumedAsContingency: cap.consumedAsContingency,
+        },
+      ]),
+    );
+    for (const schedule of schedules) {
+      if (!problemsByMilestone.has(schedule.milestoneId)) continue;
+      for (const [date, units] of Object.entries(schedule.allocatedDays)) {
+        if (
+          units > 0 &&
+          date >= query.from &&
+          date <= query.to &&
+          !calendarDays.has(date)
+        ) {
+          calendarDays.set(date, {
+            date,
+            purpose: 'study',
+            capacityUnits: 0,
+            consumedAsContingency: false,
+          });
+        }
+      }
+    }
+    const sortedDays = [...calendarDays.values()].sort((a, b) =>
+      compareDates(a.date, b.date),
+    );
+    const days = sortedDays.map((cap) => {
       const items: Array<{
         milestoneId: string;
         code: string;
@@ -1210,13 +1249,15 @@ export class PlanningService {
         }
       }
 
-      const normalized = studyCapacity(cap);
+      const normalized = cap;
       const totalHalf = toHalfUnits(normalized.capacityUnits);
       const placement = items.flatMap(
         (item) => problemsByMilestone.get(item.milestoneId) ?? [],
       );
       const uniqueProblems = [
-        ...new Map(placement.map((problem) => [problem.id, problem])).values(),
+        ...new Map(
+          placement.map((problem) => [problem.id, problem]),
+        ).values(),
       ].sort(
         (a, b) =>
           curriculumRank(a.sheetCode) - curriculumRank(b.sheetCode) ||
@@ -1635,8 +1676,12 @@ export class PlanningService {
     return verifyPlanBundle(rawInput, Boolean(existingBase));
   }
 
-  async applyPlanImport(rawInput: unknown, mode: 'create' | 'replace' = 'create') {
+  async applyPlanImport(
+    rawInput: unknown,
+    mode: 'create' | 'replace' = 'create',
+  ) {
     return this.repo.db.transaction(async (tx) => {
+      await lockPlanImports(tx);
       const existingBase = await this.repo.findBasePlanVersion(tx);
       const verification = verifyPlanBundle(rawInput, Boolean(existingBase));
 
@@ -1842,6 +1887,8 @@ export class PlanningService {
         }
       }
 
+      await scheduleUnlinkedPlacementProblems(tx, baseVersion.id);
+
       return {
         imported: true,
         track: insertedTrack,
@@ -1851,6 +1898,23 @@ export class PlanningService {
         assignmentsCount: assignmentsCreated,
         versionNumber: baseVersion.versionNumber,
       };
+    });
+  }
+
+  async repairPlacementCalendar() {
+    return this.repo.db.transaction(async (tx) => {
+      await lockPlanImports(tx);
+      const current = await this.repo.lockCurrentPlanVersion(tx);
+      if (!current) {
+        throw new NotFoundException(
+          'Import a study plan before scheduling placement questions.',
+        );
+      }
+      const scheduledCount = await scheduleUnlinkedPlacementProblems(
+        tx,
+        current.id,
+      );
+      return { scheduledCount };
     });
   }
 
@@ -1970,7 +2034,11 @@ export class PlanningService {
       .from(dsaSheets)
       .orderBy(desc(dsaSheets.createdAt));
     const allProblems = await this.repo.db
-      .select({ id: dsaProblems.id, sheetId: dsaProblems.sheetId })
+      .select({
+        id: dsaProblems.id,
+        sheetId: dsaProblems.sheetId,
+        milestoneId: dsaProblems.milestoneId,
+      })
       .from(dsaProblems);
     const solvedAttempts = await this.repo.db
       .select({
@@ -1985,7 +2053,10 @@ export class PlanningService {
       );
 
     const solvedProblemSet = new Set(solvedAttempts.map((a) => a.problemId));
-    const problemsBySheet = new Map<string, { total: number; solved: number }>();
+    const problemsBySheet = new Map<
+      string,
+      { total: number; solved: number }
+    >();
     for (const p of allProblems) {
       const entry = problemsBySheet.get(p.sheetId) ?? { total: 0, solved: 0 };
       entry.total += 1;
@@ -2013,6 +2084,8 @@ export class PlanningService {
       track,
       planSummary: {
         hasPlan: Boolean(current),
+        unscheduledPlacementProblems: allProblems.filter((p) => !p.milestoneId)
+          .length,
         versionNumber: current?.versionNumber ?? null,
         approvalReason: current?.approvalReason ?? null,
         totalMilestones: allMilestones.length,

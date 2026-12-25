@@ -1,5 +1,6 @@
 import { addDays, diffDays, fromHalfUnits, toHalfUnits } from './date-utils';
 import { simulateDateShift, type DateShift } from './plan-date-shift';
+import { reflowCalendar } from './calendar-reflow';
 import {
   computeSchedule,
   type SchedulerInput,
@@ -59,15 +60,34 @@ export function simulatePlanChange(
   allowContingency: boolean,
   accelerationStartOffset = 0,
 ) {
-  if (change.type === 'date_shift')
-    return simulateDateShift(original, change, today, allowContingency);
+  if (change.type === 'date_shift') {
+    const exact = simulateDateShift(original, change, today, allowContingency);
+    if (!exact.output && change.reflow && 'shiftDays' in change.objective)
+      return reflowCalendar(
+        original,
+        {
+          ids: change.milestoneIds,
+          shiftDays: change.objective.shiftDays,
+          deadlineMarkers: change.deadlineMarkers,
+        },
+        today,
+        allowContingency,
+      );
+    return { ...exact, warnings: [] as string[] };
+  }
+  if (change.type === 'free_dates')
+    return reflowCalendar(
+      original,
+      { dates: change.dates },
+      today,
+      allowContingency,
+    );
   const isOpen = (m: SchedulerInput['milestones'][number]) =>
     m.status !== 'completed' &&
     m.status !== 'dropped' &&
     m.remainingEstimateDays > 0;
   const active = original.milestones.filter(isOpen);
   const byId = new Map(original.milestones.map((m) => [m.id, m]));
-  const free = new Set(change.type === 'free_dates' ? change.dates : []);
   const order = (a: (typeof active)[number], b: (typeof active)[number]) =>
     a.startDate.localeCompare(b.startDate) ||
     a.dueDate.localeCompare(b.dueDate) ||
@@ -97,25 +117,21 @@ export function simulatePlanChange(
   const focus =
     change.type === 'accelerate_ce'
       ? syllabus
-      : change.type === 'free_dates'
-        ? active.filter((m) =>
-            [...free].some((date) => (m.allocatedDays[date] ?? 0) > 0),
+      : bulk
+        ? selected.filter(
+            (m) =>
+              bulk.repackOnTime ||
+              !bulk.finishBy ||
+              !fitsExistingDeadline(m, bulk.finishBy),
           )
-        : bulk
-          ? selected.filter(
-              (m) =>
-                bulk.repackOnTime ||
-                !bulk.finishBy ||
-                !fitsExistingDeadline(m, bulk.finishBy),
-            )
-          : active.filter((m) =>
-              (change.type === 'chapter_deadline'
-                ? change.milestoneIds
-                : change.type === 'reorder'
-                  ? [...change.first, ...change.before]
-                  : []
-              ).includes(m.id),
-            );
+        : active.filter((m) =>
+            (change.type === 'chapter_deadline'
+              ? change.milestoneIds
+              : change.type === 'reorder'
+                ? [...change.first, ...change.before]
+                : []
+            ).includes(m.id),
+          );
   const deadlineChange = change.type === 'chapter_deadline';
   const anchor = deadlineChange
     ? chapterDeadlineAnchor(original.milestones, change)
@@ -141,9 +157,7 @@ export function simulatePlanChange(
               : null
         : null;
   const affected = new Set(
-    focus
-      .filter((m) => m.policy === 'movable' || change.type === 'free_dates')
-      .map((m) => m.id),
+    focus.filter((m) => m.policy === 'movable').map((m) => m.id),
   );
   const unchanged = () => ({
     output: null,
@@ -226,9 +240,9 @@ export function simulatePlanChange(
       );
   }
 
-  // Freeing a day or changing chapter order may push downstream work. During
+  // Changing chapter order may push downstream work. During
   // acceleration external deadlines stay anchored to their existing dates.
-  if (change.type === 'free_dates' || change.type === 'reorder') {
+  if (change.type === 'reorder') {
     for (let expanded = true; expanded;) {
       expanded = false;
       for (const edge of original.dependencies) {
@@ -336,7 +350,7 @@ export function simulatePlanChange(
             ? {}
             : Object.fromEntries(
                 Object.entries(m.allocatedDays).filter(
-                  ([date]) => date >= today && !free.has(date),
+                  ([date]) => date >= today,
                 ),
               ),
       };
@@ -354,8 +368,7 @@ export function simulatePlanChange(
           ...c,
           capacityUnits,
           purpose:
-            free.has(c.date) ||
-            (c.purpose === 'contingency' && !allowContingency)
+            c.purpose === 'contingency' && !allowContingency
               ? 'unavailable'
               : c.purpose,
         };

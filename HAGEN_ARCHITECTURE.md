@@ -8,8 +8,8 @@ Instead, Hagen works like a careful assistant. When you ask it to do something, 
 
 ## The 4 Rules Hagen Follows
 
-1. **No AI math or date guessing.** Whenever a date or schedule changes, Hagen hands the job to `computeSchedule()` in `utils/src/planning/scheduler.ts`. That code checks chapter order, daily study hours, and hard deadlines.
-2. **Schedule changes need your approval.** Tools like `free_dates` or `reschedule_chapter` only create a draft proposal in `hagen_proposals`. Nothing on your calendar moves until you approve it.
+1. **No AI math or date guessing.** Whenever a date or schedule changes, Hagen hands the job to `computeSchedule()` in `utils/src/planning/scheduler.ts`. That code checks chapter order, daily study hours, and hard deadlines for forecasts. When the owner explicitly requests a chapter deadline change, an infeasible forecast no longer blocks the change: the deterministic owner override distributes remaining work into the requested window, even if it is overbooked. This preserves recorded progress and other chapters, and remains a proposal until approval.
+2. **Schedule changes need your approval (not the scheduler’s permission).** Tools like `free_dates` or `reschedule_chapter` only create a draft proposal in `hagen_proposals`. Nothing on your calendar moves until you approve it.
 3. **Small logs happen right away (with undo).** Logging a study session, saving a mock score, changing a day's capacity, or flagging a DSA problem writes to the database in one transaction and saves the old row so you can undo it.
 4. **It reads your current plan.** Every time Hagen runs, `buildHagenInstructions()` in `utils/src/hagen/hagen.graph.ts` loads whatever study track and placement sheet you currently have active. That way it works for UPSC, GATE, software prep, or any custom plan you upload.
 
