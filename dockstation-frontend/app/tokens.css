@@ -1,28 +1,32 @@
 :root {
-  /* Core Field Notebook Palette — rose garden */
-  --ds-van-dyke: #3D2B27;
-  --ds-puce: #BF7185;
-  --ds-pale-dogwood: #E2C2BC;
-  --ds-rose-quartz: #A99FBF;
-  --ds-english-violet: #443C5E;
+  /* Core Field Notebook Palette — vintage teal & copper */
+  --ds-steel-teal: #578088;
+  --ds-dolphin-gray: #74948C;
+  --ds-french-beige: #CFB580;
+  --ds-milk-chocolate: #864E3E;
+  --ds-copper-red: #CA7C4C;
+  --ds-paper: #F0E5CC;
+  --ds-ink: #54372F;
+  --ds-ink-muted: #425A54;
+  --ds-deep-teal: #385D63;
 
   /* Semantic Surface & Ink Tokens */
-  --ds-surface: var(--ds-pale-dogwood);
-  --ds-surface-low: color-mix(in srgb, var(--ds-pale-dogwood) 75%, white);
-  --ds-surface-container: color-mix(in srgb, var(--ds-rose-quartz) 50%, var(--ds-pale-dogwood));
-  --ds-surface-high: var(--ds-rose-quartz);
-  --ds-on-surface: var(--ds-english-violet);
-  --ds-on-surface-variant: color-mix(in srgb, var(--ds-van-dyke) 88%, var(--ds-puce));
-  --ds-outline: color-mix(in srgb, var(--ds-english-violet) 60%, var(--ds-puce));
-  --ds-outline-variant: var(--ds-puce);
-  --ds-primary: var(--ds-english-violet);
-  --ds-on-primary: var(--ds-pale-dogwood);
+  --ds-surface: var(--ds-paper);
+  --ds-surface-low: color-mix(in srgb, var(--ds-paper) 72%, var(--ds-french-beige));
+  --ds-surface-container: color-mix(in srgb, var(--ds-paper) 77%, var(--ds-dolphin-gray));
+  --ds-surface-high: var(--ds-french-beige);
+  --ds-on-surface: var(--ds-ink);
+  --ds-on-surface-variant: var(--ds-ink-muted);
+  --ds-outline: var(--ds-steel-teal);
+  --ds-outline-variant: var(--ds-dolphin-gray);
+  --ds-primary: var(--ds-deep-teal);
+  --ds-on-primary: var(--ds-paper);
   --ds-scrim: color-mix(in srgb, var(--ds-primary) 26%, transparent);
 
   /* Semantic Status */
   --ds-success: #214C39;
   --ds-on-success: var(--ds-surface-low);
-  --ds-warning: #633400;
+  --ds-warning: #754020;
   --ds-error: #761721;
 
   /* Layout Dimensions (measured from Stitch home_the_week_ahead & home_phone) */
