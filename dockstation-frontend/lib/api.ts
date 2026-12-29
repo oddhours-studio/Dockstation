@@ -663,6 +663,18 @@ export function getHagenConversation(runId: string, signal?: AbortSignal) {
   return apiFetch<{ turns: HagenRunStatusResponse[] }>(`/hagen/conversations/${encodeURIComponent(runId)}`, { signal });
 }
 
+export function exportHagenConversation(runId: string, signal?: AbortSignal) {
+  return apiFetch<{
+    format: "dockstation-hagen-conversation";
+    schemaVersion: number;
+    exportedAt: string;
+    conversation: { rootRunId: string; tipRunId: string; turnCount: number };
+    turns: unknown[];
+    relatedProposals: unknown[];
+    notes: string[];
+  }>(`/hagen/conversations/${encodeURIComponent(runId)}/export`, { signal });
+}
+
 export function listHagenConversations(offset: number, signal?: AbortSignal) {
   return apiFetch<{ conversations: HagenConversationEntry[]; nextOffset: number | null }>(
     `/hagen/conversations?offset=${offset}`,

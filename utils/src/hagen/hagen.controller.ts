@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Param,
@@ -57,6 +58,12 @@ export class HagenController {
   @Get('conversations/:runId')
   getConversation(@Param('runId', new ParseUUIDPipe()) runId: string) {
     return this.hagenService.getConversation(runId);
+  }
+
+  @Get('conversations/:runId/export')
+  @Header('Cache-Control', 'no-store')
+  exportConversation(@Param('runId', new ParseUUIDPipe()) runId: string) {
+    return this.hagenService.exportConversation(runId);
   }
 
   @Get('runs/:id')

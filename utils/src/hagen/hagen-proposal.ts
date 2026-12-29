@@ -1,5 +1,6 @@
 import type { LocalDate } from '../planning/date-utils';
 import type { SchedulerOutput } from '../planning/scheduler';
+import type { OwnerScheduleReceipt } from './owner-schedule/owner-schedule.service';
 import type { PlacementCadence } from '../planning/placement-cadence';
 
 export interface HagenOptionSummary {
@@ -14,6 +15,8 @@ export interface HagenOptionSummary {
   }[];
   openedDates?: { date: LocalDate; capacityUnits: number }[];
   placementCadence?: PlacementCadence;
+  placementDays?: { date: string; questions: string[] }[];
+  ownerSchedule?: OwnerScheduleReceipt;
   bufferDaysConsumed: number;
   bufferDaysBefore?: number;
   remainingBufferDays: number;

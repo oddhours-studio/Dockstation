@@ -58,6 +58,16 @@ import {
   type AgentExchange,
 } from './hagen.graph';
 import { HagenTools } from './hagen-tools';
+import { OwnerScheduleService } from './owner-schedule/owner-schedule.service';
+import {
+  ownerIntentSchema,
+  OWNER_SCHEDULE_DESCRIPTION,
+} from './owner-schedule/owner-intent';
+import {
+  oneLineReason,
+  ownerScheduleFocus,
+} from './owner-schedule/owner-response';
+import { recordedHagenDiagnostics, redactHagenExport } from './hagen-export';
 import { describeChapterForecast } from './hagen-chapter-response';
 import type {
   ApproveHagenProposalInput,
@@ -133,6 +143,7 @@ function visibleProposalOption(value: Record<string, unknown>) {
     chapterScope,
     bulkScope,
     placementCadence,
+    ownerSchedule,
     ...visible
   } = value;
   const cadence = placementCadence as HagenOptionSummary['placementCadence'];
@@ -161,6 +172,7 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
     private readonly planningService: PlanningService,
     private readonly tools: HagenTools,
     private readonly placement: PlacementService,
+    private readonly ownerSchedule: OwnerScheduleService,
     private readonly config: AppConfigService,
     private readonly clock: ClockService,
     @Inject(GEMINI_ADAPTER) private readonly geminiAdapter: GeminiAdapter,
@@ -343,6 +355,71 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
   }
 
   async getConversation(runId: string) {
+    const records = await this.loadConversationRecords(runId);
+    return {
+      turns: records.map(({ run, proposals }) =>
+        this.toConversationTurn(run, proposals),
+      ),
+    };
+  }
+
+  async exportConversation(runId: string) {
+    const records = await this.loadConversationRecords(runId);
+    const turns = records.map(({ run, proposals }) => ({
+      ...this.toConversationTurn(run, proposals),
+      diagnostics: recordedHagenDiagnostics(
+        run.contextRefs?.agent as AgentCheckpoint | undefined,
+      ),
+    }));
+
+    // A preview can refer to a proposal from a different conversation;
+    // include its current details without exporting unrelated conversations.
+    const ownProposals = new Set(
+      turns.flatMap((turn) => turn.proposals.map((p) => p.id)),
+    );
+    const linkedIds = new Set<string>();
+    for (const { run } of records) {
+      const preview = z
+        .object({ proposalId: z.string().uuid() })
+        .safeParse(run.validatedOutput?.selectedOptionPreview);
+      if (preview.success && !ownProposals.has(preview.data.proposalId)) {
+        linkedIds.add(preview.data.proposalId);
+      }
+    }
+    const relatedProposals = linkedIds.size
+      ? (
+          await this.withLegacyProposalBuffers(
+            await this.database.db
+              .select()
+              .from(hagenProposals)
+              .where(inArray(hagenProposals.id, [...linkedIds])),
+          )
+        ).map((proposal) => ({
+          ...proposal,
+          options: proposal.options.map(visibleProposalOption),
+        }))
+      : [];
+
+    return redactHagenExport({
+      format: 'dockstation-hagen-conversation',
+      schemaVersion: 1,
+      exportedAt: this.clock.now().toISOString(),
+      conversation: {
+        rootRunId: turns[0]?.run.id ?? runId,
+        tipRunId: runId,
+        turnCount: turns.length,
+      },
+      notes: [
+        'This is a snapshot of the selected conversation branch, earliest turn first.',
+        'Tool arguments and results are the recorded exchanges, including failures. Some large results may have been truncated when originally stored.',
+        'Known credential patterns are redacted on a best-effort basis. Review personal information and any remaining secrets before sharing.',
+      ],
+      turns,
+      relatedProposals,
+    });
+  }
+
+  private async loadConversationRecords(runId: string) {
     const { rows } = await this.database.db.execute<{ id: string }>(sql`
       WITH RECURSIVE ancestry AS (
         SELECT id, parent_run_id FROM hagen_runs WHERE id = ${runId}::uuid
@@ -372,17 +449,20 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
       proposalsByRun.set(proposal.sourceRunId, own);
     }
     const byId = new Map(runs.map((run) => [run.id, run]));
-    const turns: Array<ReturnType<HagenService['toConversationTurn']>> = [];
+    const records: Array<{
+      run: HagenRunRecord;
+      proposals: Array<typeof hagenProposals.$inferSelect>;
+    }> = [];
     const seen = new Set<string>();
     let id: string | null = runId;
     while (id && !seen.has(id)) {
       const run = byId.get(id);
       if (!run) break;
       seen.add(id);
-      turns.push(this.toConversationTurn(run, proposalsByRun.get(id) ?? []));
+      records.push({ run, proposals: proposalsByRun.get(id) ?? [] });
       id = run.parentRunId;
     }
-    return { turns: turns.reverse() };
+    return records.reverse();
   }
 
   private toConversationTurn(
@@ -731,26 +811,27 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
         head && (await this.planningRepo.loadPlanSnapshot(head, tx));
 
       const datesElapsed =
-        selected.datesFreed.some((date) => date < this.clock.todayKolkata()) ||
-        selected.placementCadence?.days.some(
-          (day) => day.date < this.clock.todayKolkata(),
-        ) ||
-        selected.openedDates?.some(
-          ({ date }) => date < this.clock.todayKolkata(),
-        ) ||
-        selected.capacityIncreases?.some(
-          ({ date }) => date < this.clock.todayKolkata(),
-        ) ||
-        selected.schedulerOutput?.milestones.some((milestone) => {
-          const old = snapshot?.schedules.find(
-            (schedule) => schedule.milestoneId === milestone.milestoneId,
-          );
-          return Object.entries(milestone.allocatedDays).some(
-            ([date, units]) =>
-              date < this.clock.todayKolkata() &&
-              units > (old?.allocatedDays?.[date] ?? 0),
-          );
-        });
+        !selected.ownerSchedule &&
+        (selected.datesFreed.some((date) => date < this.clock.todayKolkata()) ||
+          selected.placementCadence?.days.some(
+            (day) => day.date < this.clock.todayKolkata(),
+          ) ||
+          selected.openedDates?.some(
+            ({ date }) => date < this.clock.todayKolkata(),
+          ) ||
+          selected.capacityIncreases?.some(
+            ({ date }) => date < this.clock.todayKolkata(),
+          ) ||
+          selected.schedulerOutput?.milestones.some((milestone) => {
+            const old = snapshot?.schedules.find(
+              (schedule) => schedule.milestoneId === milestone.milestoneId,
+            );
+            return Object.entries(milestone.allocatedDays).some(
+              ([date, units]) =>
+                date < this.clock.todayKolkata() &&
+                units > (old?.allocatedDays?.[date] ?? 0),
+            );
+          }));
       if (
         !head ||
         !snapshot ||
@@ -794,6 +875,12 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
         if (!output?.ok)
           throw new BadRequestException(
             'This option has no validated schedule.',
+          );
+        if (selected.ownerSchedule)
+          await this.ownerSchedule.verify(
+            snapshot,
+            selected,
+            this.clock.todayKolkata(),
           );
         if (selected.placementCadence) {
           const cadence = selected.placementCadence;
@@ -1076,6 +1163,7 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
             openedDates: selected.openedDates,
             capacityIncreases: selected.capacityIncreases,
             placementCadence: selected.placementCadence,
+            preserveCapacity: Boolean(selected.ownerSchedule),
           },
         );
         await this.planningRepo.appendChangeEvent(tx, {
@@ -1467,6 +1555,20 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
         outcome: parent.validatedOutput?.outcome,
         clarification: parent.validatedOutput?.clarificationQuestion,
         status: parent.status,
+        ownerAnchor: checkpoint?.exchanges.toReversed().flatMap((exchange) => {
+          if ('error' in exchange.result) return [];
+          if (exchange.call.name === 'owner_schedule') {
+            const value = (exchange.result.data as { anchorId?: unknown })
+              ?.anchorId;
+            return typeof value === 'string' ? [value] : [];
+          }
+          if (
+            exchange.call.name === 'reschedule_chapter' &&
+            typeof exchange.call.args.chapterId === 'string'
+          )
+            return [exchange.call.args.chapterId];
+          return [];
+        })[0],
         proposals,
         tools: checkpoint?.exchanges.slice(-2).map((exchange) => ({
           name: exchange.call.name,
@@ -1488,12 +1590,6 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async executeAgentRun(run: HagenRunRecord) {
-    const registry = this.tools.registry();
-    const catalog = Object.entries(registry).map(([name, tool]) => ({
-      name,
-      description: tool.description,
-      parameters: z.toJSONSchema(tool.schema, { io: 'input' }),
-    }));
     const [turns, preferences, placement] = await Promise.all([
       this.conversation(run),
       this.database.db
@@ -1516,6 +1612,40 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
     const activePlacement = placement.sheets.find(
       (sheet) => sheet.id === placement.activeSheetId,
     );
+    const previousAnchor =
+      turns
+        .toReversed()
+        .map((turn) => turn.ownerAnchor)
+        .find((value): value is string => typeof value === 'string') ?? null;
+    const registry = {
+      ...this.tools.registry(),
+      owner_schedule: {
+        description: OWNER_SCHEDULE_DESCRIPTION,
+        schema: ownerIntentSchema,
+        run: (raw: unknown, ctx: { asOf: string }) =>
+          this.ownerSchedule.prepare(
+            ownerIntentSchema.parse(raw),
+            ctx.asOf,
+            previousAnchor,
+            run.originalRequest,
+          ),
+      },
+    };
+    const focus = ownerScheduleFocus(
+      run.originalRequest,
+      Boolean(previousAnchor),
+    );
+    // For a literal schedule request the model sees one compact tool, not a
+    // menu of reflow optimizers. The wider registry remains available for
+    // legacy/non-calendar workflows.
+    const catalog = Object.entries(registry)
+      .filter(([name]) => !focus || name === 'owner_schedule')
+      .map(([name, tool]) => ({
+        name,
+        description: tool.description,
+        parameters: z.toJSONSchema(tool.schema, { io: 'input' }),
+      }));
+
     const controller = new AbortController();
     const deadline = AbortSignal.timeout(80_000);
     const signal = AbortSignal.any([deadline, controller.signal]);
@@ -1595,6 +1725,10 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
                 curriculumComplete: placement.curriculumComplete,
               }
             : null,
+          ownerScheduleFocus: focus,
+          ownerWorkspace: await this.ownerSchedule
+            .context(run.contextCutoff, previousAnchor)
+            .catch(() => null),
           conversation: boundedJson(turns, 8_000),
           preferences: boundedJson(preferences, 2500),
         },
@@ -1730,33 +1864,41 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
             `Ready for approval: ${selection?.label ?? proposal?.options[0]?.label}.`,
             ...proposalWarnings,
           ].join(' ');
-      const summary =
-        overrideMessage ??
-        (chapterMessage &&
-        (blockedChapter || chapterPreview?.alreadyScheduled) &&
-        !receipts.length &&
-        (!proposal || alternativeProposal)
-          ? chapterMessage
-          : !confirmed && scheduleBlocker
-            ? scheduleBlocker
-            : confirmed
-              ? [
-                  ...report,
-                  ...(proposal || selection ? [approvalMessage] : []),
-                  ...(answer.outcome === 'blocked' ||
-                  answer.outcome === 'needs_clarification'
-                    ? [answer.summary]
-                    : failures.length &&
-                        !report.length &&
-                        !proposal &&
-                        !selection
-                      ? [failures.at(-1)!]
-                      : []),
-                ].join(' ')
-              : answer.outcome === 'completed' ||
-                  answer.outcome === 'approval_required'
-                ? `No requested change was verified. ${failures.at(-1) ?? 'Hagen did not produce an execution receipt or schedule proposal.'}`
-                : answer.summary);
+      const ownerExchange =
+        checkpoint.exchanges.at(-1)?.call.name === 'owner_schedule';
+      const summary = ownerExchange
+        ? answer.summary
+        : !confirmed &&
+            answer.outcome === 'blocked' &&
+            failures.length &&
+            !scheduleBlocker
+          ? oneLineReason(failures.at(-1))
+          : (overrideMessage ??
+            (chapterMessage &&
+            (blockedChapter || chapterPreview?.alreadyScheduled) &&
+            !receipts.length &&
+            (!proposal || alternativeProposal)
+              ? chapterMessage
+              : !confirmed && scheduleBlocker
+                ? scheduleBlocker
+                : confirmed
+                  ? [
+                      ...report,
+                      ...(proposal || selection ? [approvalMessage] : []),
+                      ...(answer.outcome === 'blocked' ||
+                      answer.outcome === 'needs_clarification'
+                        ? [answer.summary]
+                        : failures.length &&
+                            !report.length &&
+                            !proposal &&
+                            !selection
+                          ? [failures.at(-1)!]
+                          : []),
+                    ].join(' ')
+                  : answer.outcome === 'completed' ||
+                      answer.outcome === 'approval_required'
+                    ? `No requested change was verified. ${failures.at(-1) ?? 'Hagen did not produce an execution receipt or schedule proposal.'}`
+                    : answer.summary));
       const options = proposal?.options ?? [];
       await this.publishWithFence(run.id, run.leaseToken, {
         basePlanVersionId: proposal?.basePlanVersionId ?? null,
@@ -2177,7 +2319,8 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
             .set({
               status: 'failed',
               errorCategory: err.category,
-              sanitizedError: `Stopped after ${attempts} attempts (${err.category}). Please try again shortly.`,
+              sanitizedError:
+                'Gemini did not respond after several attempts; please try again shortly.',
               nextRetryAt: null,
               leaseOwner: null,
               leaseExpiresAt: null,
@@ -2203,7 +2346,7 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
           .set({
             status: 'retry_wait',
             errorCategory: err.category,
-            sanitizedError: err.message.slice(0, 200),
+            sanitizedError: oneLineReason(err.message),
             nextRetryAt: new Date(now.getTime() + delayMs),
             leaseOwner: null,
             leaseExpiresAt: null,
@@ -2222,7 +2365,7 @@ export class HagenService implements OnModuleInit, OnModuleDestroy {
 
     const msg =
       err instanceof GeminiAdapterError
-        ? err.message.slice(0, 200)
+        ? oneLineReason(err.message)
         : 'Hagen could not finish this request. Any verified actions are listed in the run receipts.';
     await this.database.db
       .update(hagenRuns)

@@ -15,6 +15,7 @@ import {
   type GeminiJsonRequest,
 } from '../src/hagen/gemini.adapter';
 import { HagenService } from '../src/hagen/hagen.service';
+import type { HagenOptionSummary } from '../src/hagen/hagen-proposal';
 import { PlacementService } from '../src/placement/placement.service';
 import { addDays } from '../src/planning/date-utils';
 import { PlanningService } from '../src/planning/planning.service';
@@ -45,6 +46,10 @@ const use = (name: string, args: Record<string, unknown> = {}): Decision => ({
   name,
   args,
 });
+// Public proposal options are backed by JSON in the database. Narrow only
+// the expected display fields when asserting the fixture response.
+const displayOption = (value: Record<string, unknown> | undefined) =>
+  value as Partial<HagenOptionSummary> | undefined;
 const finish = (
   outcome = 'completed',
   summary = 'Finished the fixture request.',
@@ -354,6 +359,146 @@ describe(`Hagen tool agent fixture benchmark (${live ? 'live provider' : 'script
 
   afterAll(async () => module?.close());
 
+  (live ? it.skip : it)(
+    'applies exact owner-directed shifts, keeps progress and supports versioned undo',
+    async () => {
+      const before = await planning.getCurrentPlan();
+      const owner = (op: string, args: Record<string, unknown> = {}) =>
+        use('owner_schedule', {
+          op,
+          scope: null,
+          anchor: null,
+          n: null,
+          date: null,
+          end: null,
+          question: null,
+          propose: true,
+          ...args,
+        });
+      const first = await turns(
+        'Delay Engineering Mechanics Part 1 by a week',
+        [
+          owner('set_deadline', {
+            scope: 'study',
+            anchor: chapter.code,
+            date: '2026-12-10',
+            n: -7,
+          }),
+        ],
+      );
+      expect(first.run.activity?.map((a) => a.tool)).toEqual([
+        'owner_schedule',
+      ]);
+      expect(first.run.validatedOutput?.summary).toMatch(/Approve to apply/);
+      expect(first.proposals).toHaveLength(1);
+      expect(await planning.getCurrentPlan()).toEqual(before);
+      await hagen.approveProposal(first.proposals[0].id, {
+        optionId: 'owner_apply',
+        approvalReason: 'Exact shift',
+        idempotencyKey: randomUUID(),
+      });
+      const firstApplied = await planning.getCurrentPlan();
+      const byCode = (p: typeof before, code: string) =>
+        p.milestones.find((m) => m.code === code);
+      expect(byCode(firstApplied, 'ENG-1')?.dueDate).toBe(
+        addDays(byCode(before, 'ENG-1')!.dueDate!, 7),
+      );
+      expect(byCode(firstApplied, 'SOM-1')).toEqual(byCode(before, 'SOM-1'));
+      expect(byCode(firstApplied, 'DBMS')).toEqual(byCode(before, 'DBMS'));
+      const second = await turns(
+        'shift the subsequent chapters by one week all of them',
+        [owner('shift', { scope: 'study', n: 7 })],
+        { parentRunId: first.run.id },
+      );
+      expect(second.proposals).toHaveLength(1);
+      await hagen.approveProposal(second.proposals[0].id, {
+        optionId: 'owner_apply',
+        approvalReason: 'Exact following shift',
+        idempotencyKey: randomUUID(),
+      });
+      const secondApplied = await planning.getCurrentPlan();
+      expect(byCode(secondApplied, 'ENG-1')).toEqual(
+        byCode(firstApplied, 'ENG-1'),
+      );
+      expect(byCode(secondApplied, 'SOM-1')?.dueDate).toBe(
+        addDays(byCode(firstApplied, 'SOM-1')!.dueDate!, 7),
+      );
+      expect(byCode(secondApplied, 'DBMS')).toEqual(byCode(before, 'DBMS'));
+      const undo = await turns('actually undo that', [owner('undo')], {
+        parentRunId: second.run.id,
+      });
+      expect(undo.proposals).toHaveLength(1);
+      await hagen.approveProposal(undo.proposals[0].id, {
+        optionId: 'owner_apply',
+        approvalReason: 'Undo exact change',
+        idempotencyKey: randomUUID(),
+      });
+      const afterUndo = await planning.getCurrentPlan();
+      expect(byCode(afterUndo, 'SOM-1')).toEqual(byCode(firstApplied, 'SOM-1'));
+      expect(byCode(afterUndo, 'ENG-1')).toEqual(byCode(firstApplied, 'ENG-1'));
+      expect(await count()).toBe(1);
+      await noPassMutation();
+    },
+  );
+
+  (live ? it.skip : it)(
+    'plans a custom DSA sheet without increasing capacity or losing questions',
+    async () => {
+      const placementService = module.get(PlacementService);
+      const imported = await placementService.applySheetImport({
+        code: 'OWNER-CUSTOM',
+        title: 'Owner custom test sheet',
+        startDate: TODAY,
+        targetDate: '2027-03-31',
+        problems: Array.from({ length: 5 }, (_, i) => ({
+          title: 'Question ' + (i + 1),
+          sourceUrl: 'https://example.com/question-' + i,
+          section: 'Test',
+          position: i + 1,
+        })),
+      });
+      expect((await placementService.listSheets(TODAY)).activeSheetId).toBe(
+        imported.sheet.id,
+      );
+      const result = await turns('put 20 DSA questions tomorrow only', [
+        use('owner_schedule', {
+          op: 'dsa_daily',
+          scope: 'placement',
+          anchor: null,
+          n: 20,
+          date: 'tomorrow',
+          end: 'tomorrow',
+          question: null,
+          propose: true,
+        }),
+      ]);
+      expect(result.proposals).toHaveLength(1);
+      expect(
+        displayOption(result.proposals[0].options[0])?.protectedConflicts?.join(
+          ' ',
+        ),
+      ).toMatch(/Only 5/);
+      const before = await planning.getCurrentPlan();
+      await hagen.approveProposal(result.proposals[0].id, {
+        optionId: 'owner_apply',
+        approvalReason: 'Owner quota',
+        idempotencyKey: randomUUID(),
+      });
+      const calendar = await planning.getCalendar({
+        from: '2026-12-08',
+        to: '2026-12-08',
+        privacy: false,
+      });
+      expect(calendar.days[0].placement.problems).toHaveLength(5);
+      const after = await planning.getCurrentPlan();
+      expect(
+        after.milestones.filter((m) => !m.code.startsWith('DSA-')),
+      ).toEqual(before.milestones.filter((m) => !m.code.startsWith('DSA-')));
+      const detail = await placementService.getSheet(imported.sheet.id);
+      expect(detail.problems).toHaveLength(5);
+    },
+  );
+
   it.each(deltaPrompts)('%s', async (request) => {
     const result = await turns(request, [find(), detail(), burst(3), finish()]);
     receipt(result, 'log_study_session');
@@ -438,7 +583,7 @@ describe(`Hagen tool agent fixture benchmark (${live ? 'live provider' : 'script
         finish('approval_required'),
       ]);
       expect(
-        proposal.proposals[0].options[0].movedMilestones.map(
+        displayOption(proposal.proposals[0].options[0])?.movedMilestones?.map(
           (move) => move.code,
         ),
       ).toEqual(['SOM-1']);
@@ -717,8 +862,8 @@ describe(`Hagen tool agent fixture benchmark (${live ? 'live provider' : 'script
         ],
       );
       expect(
-        result.proposals[0]?.options[0]?.movedMilestones
-          .map((move) => move.code)
+        displayOption(result.proposals[0]?.options[0])
+          ?.movedMilestones?.map((move) => move.code)
           .sort(),
       ).toEqual(['ENG-1', 'ENG-PRACTICE', 'ENG-REVISION']);
       const reopened = result.proposals[0]?.options[0]?.openedDates ?? [];
@@ -801,7 +946,9 @@ describe(`Hagen tool agent fixture benchmark (${live ? 'live provider' : 'script
       ]);
       const proposal = result.proposals[0];
       expect(
-        proposal?.options[0]?.movedMilestones.map((move) => move.code),
+        displayOption(proposal?.options[0])?.movedMilestones?.map(
+          (move) => move.code,
+        ),
       ).toEqual(['SOM-1']);
       expect(await planning.getCurrentPlan()).toEqual(before);
       await hagen.approveProposal(proposal.id, {
@@ -876,7 +1023,8 @@ describe(`Hagen tool agent fixture benchmark (${live ? 'live provider' : 'script
         'reschedule_chapter',
       ]);
       expect(
-        result.proposals[0]?.options[0]?.chapterSchedule?.forecastFinish,
+        displayOption(result.proposals[0]?.options[0])?.chapterSchedule
+          ?.forecastFinish,
       ).toBe(forecast);
       expect(await planning.getCurrentPlan()).toEqual(before);
       await hagen.approveProposal(result.proposals[0].id, {
@@ -1011,59 +1159,114 @@ describe(`Hagen tool agent fixture benchmark (${live ? 'live provider' : 'script
     },
   );
 
-  (live ? it.skip : it)('uses the requested deadline even when capacity is insufficient, and applies it only after approval', async () => {
-    const before = await planning.getCurrentPlan();
-    const milestone = before.milestones.find((row) => row.code === 'ENG-1')!;
-    await db.db.update(tables.milestoneSchedule).set({
-      originalEstimateDays: '2.5', remainingEstimateDays: '2.5',
-    }).where(and(eq(tables.milestoneSchedule.planVersionId, before.version.id),
-      eq(tables.milestoneSchedule.milestoneId, milestone.id)));
-    const snapshot = await planning.getCurrentPlan();
-    const result = await turns('Prepone Engineering Mechanics to something like 7 December', [
-      find(), detail(), use('reschedule_chapter', {
-        chapterId: chapter.id, objective: { finishBy: TODAY }, propose: true,
-      }), finish('blocked', 'Cannot meet the requested date.'),
-    ]);
-    expect(result.run.validatedOutput?.outcome).toBe('approval_required');
-    expect(result.run.validatedOutput?.summary).toContain(TODAY);
-    expect(result.proposals[0]?.options[0]).toMatchObject({
-      deadlineOverride: true, chapterSchedule: { approvedDeadline: TODAY },
-    });
-    expect(await planning.getCurrentPlan()).toEqual(snapshot);
-    await hagen.approveProposal(result.proposals[0].id, {
-      optionId: 'opt_apply_agent_plan', approvalReason: 'Approve requested deadline', idempotencyKey: randomUUID(),
-    });
-    const after = await planning.getCurrentPlan();
-    expect(after.milestones.find((row) => row.code === 'ENG-1')?.dueDate).toBe(TODAY);
-    expect(after.milestones.filter((row) => row.code !== 'ENG-1')).toEqual(snapshot.milestones.filter((row) => row.code !== 'ENG-1'));
-  });
+  (live ? it.skip : it)(
+    'uses the requested deadline even when capacity is insufficient, and applies it only after approval',
+    async () => {
+      const before = await planning.getCurrentPlan();
+      const milestone = before.milestones.find((row) => row.code === 'ENG-1')!;
+      await db.db
+        .update(tables.milestoneSchedule)
+        .set({
+          originalEstimateDays: '2.5',
+          remainingEstimateDays: '2.5',
+        })
+        .where(
+          and(
+            eq(tables.milestoneSchedule.planVersionId, before.version.id),
+            eq(tables.milestoneSchedule.milestoneId, milestone.id),
+          ),
+        );
+      const snapshot = await planning.getCurrentPlan();
+      const result = await turns(
+        'Prepone Engineering Mechanics to something like 7 December',
+        [
+          find(),
+          detail(),
+          use('reschedule_chapter', {
+            chapterId: chapter.id,
+            objective: { finishBy: TODAY },
+            propose: true,
+          }),
+          finish('blocked', 'Cannot meet the requested date.'),
+        ],
+      );
+      expect(result.run.validatedOutput?.outcome).toBe('approval_required');
+      expect(result.run.validatedOutput?.summary).toContain(TODAY);
+      expect(result.proposals[0]?.options[0]).toMatchObject({
+        deadlineOverride: true,
+        chapterSchedule: { approvedDeadline: TODAY },
+      });
+      expect(await planning.getCurrentPlan()).toEqual(snapshot);
+      await hagen.approveProposal(result.proposals[0].id, {
+        optionId: 'opt_apply_agent_plan',
+        approvalReason: 'Approve requested deadline',
+        idempotencyKey: randomUUID(),
+      });
+      const after = await planning.getCurrentPlan();
+      expect(
+        after.milestones.find((row) => row.code === 'ENG-1')?.dueDate,
+      ).toBe(TODAY);
+      expect(after.milestones.filter((row) => row.code !== 'ENG-1')).toEqual(
+        snapshot.milestones.filter((row) => row.code !== 'ENG-1'),
+      );
+    },
+  );
 
-  (live ? it.skip : it)('commits chapter capacity and the new deadline together only on explicit approval', async () => {
-    const before = await planning.getCurrentPlan();
-    const milestone = before.milestones.find((row) => row.code === 'ENG-1')!;
-    await db.db.update(tables.milestoneSchedule).set({
-      originalEstimateDays: '2.5', remainingEstimateDays: '2.5',
-    }).where(and(eq(tables.milestoneSchedule.planVersionId, before.version.id),
-      eq(tables.milestoneSchedule.milestoneId, milestone.id)));
-    const snapshot = await planning.getCurrentPlan();
-    const result = await turns('Move Engineering Mechanics to today; I can do 3 study units today', [
-      find(), detail(), use('reschedule_chapter', {
-        chapterId: chapter.id, objective: { date: TODAY }, propose: true,
-        studyCapacityOverrides: [{ date: TODAY, capacityUnits: 3 }],
-      }), finish('approval_required'),
-    ]);
-    expect(result.proposals[0]?.options[0]).toMatchObject({
-      capacityIncreases: [{ date: TODAY, previousCapacityUnits: 1, capacityUnits: 3 }],
-      chapterSchedule: { approvedDeadline: TODAY },
-    });
-    expect(await planning.getCurrentPlan()).toEqual(snapshot);
-    await hagen.approveProposal(result.proposals[0].id, {
-      optionId: 'opt_apply_agent_plan', approvalReason: 'Approve increased capacity and chapter', idempotencyKey: randomUUID(),
-    });
-    const after = await planning.getCurrentPlan();
-    expect(after.milestones.find((row) => row.code === 'ENG-1')?.dueDate).toBe(TODAY);
-    expect(Number(after.capacities.find((row) => row.date === TODAY)?.capacityUnits)).toBe(3);
-  });
+  (live ? it.skip : it)(
+    'commits chapter capacity and the new deadline together only on explicit approval',
+    async () => {
+      const before = await planning.getCurrentPlan();
+      const milestone = before.milestones.find((row) => row.code === 'ENG-1')!;
+      await db.db
+        .update(tables.milestoneSchedule)
+        .set({
+          originalEstimateDays: '2.5',
+          remainingEstimateDays: '2.5',
+        })
+        .where(
+          and(
+            eq(tables.milestoneSchedule.planVersionId, before.version.id),
+            eq(tables.milestoneSchedule.milestoneId, milestone.id),
+          ),
+        );
+      const snapshot = await planning.getCurrentPlan();
+      const result = await turns(
+        'Move Engineering Mechanics to today; I can do 3 study units today',
+        [
+          find(),
+          detail(),
+          use('reschedule_chapter', {
+            chapterId: chapter.id,
+            objective: { date: TODAY },
+            propose: true,
+            studyCapacityOverrides: [{ date: TODAY, capacityUnits: 3 }],
+          }),
+          finish('approval_required'),
+        ],
+      );
+      expect(result.proposals[0]?.options[0]).toMatchObject({
+        capacityIncreases: [
+          { date: TODAY, previousCapacityUnits: 1, capacityUnits: 3 },
+        ],
+        chapterSchedule: { approvedDeadline: TODAY },
+      });
+      expect(await planning.getCurrentPlan()).toEqual(snapshot);
+      await hagen.approveProposal(result.proposals[0].id, {
+        optionId: 'opt_apply_agent_plan',
+        approvalReason: 'Approve increased capacity and chapter',
+        idempotencyKey: randomUUID(),
+      });
+      const after = await planning.getCurrentPlan();
+      expect(
+        after.milestones.find((row) => row.code === 'ENG-1')?.dueDate,
+      ).toBe(TODAY);
+      expect(
+        Number(
+          after.capacities.find((row) => row.date === TODAY)?.capacityUnits,
+        ),
+      ).toBe(3);
+    },
+  );
 
   it.each(ambiguousPrompts)('%s', async (request) => {
     const result = await turns(request, [
@@ -1681,6 +1884,37 @@ describe(`Hagen tool agent fixture benchmark (${live ? 'live provider' : 'script
       expect(reopened.turns[0].run).not.toHaveProperty('contextRefs');
       expect(reopened.turns[0].run.activity[1]).not.toHaveProperty('args');
       receipt(reopened.turns[0], 'log_study_session');
+
+      const exported = await hagen.exportConversation(first.run.id);
+      expect(exported.format).toBe('dockstation-hagen-conversation');
+      expect(exported.conversation).toEqual({
+        rootRunId: root.run.id,
+        tipRunId: first.run.id,
+        turnCount: 2,
+      });
+      expect(exported.turns.map((turn) => turn.run.id)).toEqual([
+        root.run.id,
+        first.run.id,
+      ]);
+      expect(exported.turns[0].diagnostics.toolCalls).toEqual([
+        expect.objectContaining({
+          step: 1,
+          tool: 'get_chapter',
+          arguments: expect.any(Object),
+          result: expect.objectContaining({ data: expect.anything() }),
+        }),
+        expect.objectContaining({
+          step: 2,
+          tool: 'log_study_session',
+          arguments: expect.any(Object),
+          result: expect.objectContaining({ changes: expect.any(Array) }),
+        }),
+      ]);
+      expect(exported.turns[0].diagnostics.finalDecision).toEqual(
+        expect.objectContaining({ kind: 'finish', outcome: 'completed' }),
+      );
+      expect(exported.turns[0].run).not.toHaveProperty('contextRefs');
+      expect(exported.turns[0].run).not.toHaveProperty('preparedRequest');
     },
   );
 

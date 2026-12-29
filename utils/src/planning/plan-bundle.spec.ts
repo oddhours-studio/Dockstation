@@ -1,7 +1,4 @@
-import {
-  getSamplePlanTemplates,
-  verifyPlanBundle,
-} from './plan-bundle';
+import { getSamplePlanTemplates, verifyPlanBundle } from './plan-bundle';
 
 describe('verifyPlanBundle', () => {
   it('validates and normalizes the built-in sample templates', () => {
@@ -13,7 +10,9 @@ describe('verifyPlanBundle', () => {
       expect(result.valid).toBe(true);
       expect(result.errors).toEqual([]);
       expect(result.normalized).not.toBeNull();
-      expect(result.summary?.chaptersCount).toBe(tpl.bundle.chapters.length);
+      expect(result.summary?.chaptersCount).toBe(
+        (tpl.bundle.chapters ?? []).length,
+      );
       expect(result.summary?.goalsCount).toBe(tpl.bundle.goals.length);
     }
   });

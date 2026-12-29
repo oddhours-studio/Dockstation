@@ -57,3 +57,9 @@ For a local installation, set the key in `utils/.env` and restart the backend.
 1. Open `http://localhost:47832` in your browser.
 2. Create your owner password directly on the sign-in page (12+ characters).
 3. Go to **Goals** (`/goals`) to pick a template, generate an AI plan prompt, or upload your own Study Plan / Placement Sheet `.json`.
+
+### Export a Hagen chat for debugging
+
+Open **Ask Hagen**, select a conversation (or reopen one from **History**), and click **Export** beside History. This downloads a JSON snapshot of that conversation, including messages, recorded tool arguments/results, failures, forecasts, proposals, and receipts. Exports are local and do not change your plan.
+
+Known credential patterns are redacted, but conversations and tool results may contain personal information. Review the file before sharing.

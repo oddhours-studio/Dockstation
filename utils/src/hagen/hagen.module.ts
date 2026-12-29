@@ -10,6 +10,7 @@ import { HagenReadDatabase } from './hagen-read-database';
 import { HagenMemoryService } from './hagen-memory.service';
 import { HagenController } from './hagen.controller';
 import { HagenService } from './hagen.service';
+import { OwnerScheduleService } from './owner-schedule/owner-schedule.service';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { HagenService } from './hagen.service';
     HagenTools,
     HagenReadDatabase,
     HagenService,
+    OwnerScheduleService,
     {
       provide: GEMINI_ADAPTER,
       useClass: SdkGeminiAdapter,

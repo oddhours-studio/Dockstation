@@ -3,6 +3,7 @@
 import {
   ArrowDown,
   ArrowUp,
+  Download,
   Eye,
   EyeOff,
   History,
@@ -29,6 +30,7 @@ import {
   ApiError,
   cancelHagenRun,
   createHagenRun,
+  exportHagenConversation,
   getHagenConversation,
   getHagenProposal,
   getHagenRun,
@@ -246,6 +248,11 @@ export function HagenBriefingView() {
   const [actionBusy, setActionBusy] = useState(false);
   const [error, setError] = useState("");
   const [pollError, setPollError] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const [exportNotice, setExportNotice] = useState<{
+    error: boolean;
+    message: string;
+  } | null>(null);
   const [privacy, setPrivacy] = useState(false);
   const [intelligence, setIntelligence] = useState(true);
   const [drawer, setDrawer] = useState<"history" | "intelligence" | null>(null);
@@ -257,6 +264,7 @@ export function HagenBriefingView() {
   const selected = useRef<string | null | undefined>(undefined);
   const generation = useRef(0);
   const openingRequest = useRef<AbortController | null>(null);
+  const exportRequest = useRef<AbortController | null>(null);
   const request = useRef<{
     text: string;
     parent: string | null;
@@ -304,6 +312,7 @@ export function HagenBriefingView() {
     return () => {
       mounted.current = false;
       openingRequest.current?.abort();
+      exportRequest.current?.abort();
     };
   }, []);
 
@@ -313,6 +322,10 @@ export function HagenBriefingView() {
       const version = ++generation.current;
       selected.current = id;
       openingRequest.current?.abort();
+      exportRequest.current?.abort();
+      exportRequest.current = null;
+      setExporting(false);
+      setExportNotice(null);
       setError("");
       setPollError("");
       setOpening(!!id);
@@ -621,6 +634,59 @@ export function HagenBriefingView() {
     [perform],
   );
 
+  async function exportChat() {
+    if (
+      !tipId ||
+      opening ||
+      openFailed ||
+      sending ||
+      actionBusy ||
+      exportRequest.current
+    )
+      return;
+    const controller = new AbortController();
+    exportRequest.current = controller;
+    setExporting(true);
+    setExportNotice(null);
+    try {
+      // Read the selected branch from the server, rather than exporting
+      // potentially stale or abbreviated messages currently on screen.
+      const data = await exportHagenConversation(tipId, controller.signal);
+      if (controller.signal.aborted || !mounted.current) return;
+      const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `hagen-chat-${data.exportedAt.slice(0, 10)}-${tipId.slice(0, 8)}.json`;
+      document.body.append(link);
+      try {
+        link.click();
+      } finally {
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      setExportNotice({
+        error: false,
+        message: "Chat export download started. Review personal details before sharing.",
+      });
+    } catch (err) {
+      if (controller.signal.aborted || !mounted.current) return;
+      if (err instanceof ApiError && err.status === 401) markExpired();
+      else
+        setExportNotice({
+          error: true,
+          message: err instanceof Error ? err.message : "Could not export chat.",
+        });
+    } finally {
+      if (exportRequest.current === controller) {
+        exportRequest.current = null;
+        if (mounted.current) setExporting(false);
+      }
+    }
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void send(text);
@@ -666,6 +732,21 @@ export function HagenBriefingView() {
             >
               <History size={16} aria-hidden />
               <span className="hidden xl:inline">History</span>
+            </button>
+            <button
+              type="button"
+              className="hagen-control"
+              aria-label={exporting ? "Exporting chat" : "Export chat"}
+              title="Download this conversation with tool calls and results. May contain personal details."
+              disabled={
+                !tipId || opening || openFailed || sending || actionBusy || exporting
+              }
+              onClick={() => void exportChat()}
+            >
+              <Download size={16} aria-hidden />
+              <span className="hidden sm:inline">
+                {exporting ? "Exporting…" : "Export"}
+              </span>
             </button>
             <button
               type="button"
@@ -844,6 +925,14 @@ export function HagenBriefingView() {
               </div>
             )}
             <div className="mx-auto max-w-[48rem]">
+              {exportNotice && (
+                <p
+                  role={exportNotice.error ? "alert" : "status"}
+                  className={`mb-2 text-xs ${exportNotice.error ? "text-error" : "text-on-surface-variant"}`}
+                >
+                  {exportNotice.message}
+                </p>
+              )}
               {pollError && (
                 <p
                   role="status"

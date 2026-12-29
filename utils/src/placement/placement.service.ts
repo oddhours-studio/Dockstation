@@ -130,10 +130,15 @@ export class PlacementService {
     const stages = ordered.filter(
       (sheet) => curriculumRank(sheet.code) < curriculum.length,
     );
-    if (!stages.length)
+    // A user-imported sheet is a real roadmap, not an unsupported stage.
+    const custom = sheets.find(
+      (sheet) =>
+        !sheet.isFixture && curriculumRank(sheet.code) >= curriculum.length,
+    );
+    if (custom || !stages.length)
       return {
         sheets: ordered,
-        activeSheetId: null,
+        activeSheetId: custom?.id ?? sheets[0]?.id ?? null,
         orderedSheetIds: [] as string[],
       };
     const [problems, solved] = await Promise.all([

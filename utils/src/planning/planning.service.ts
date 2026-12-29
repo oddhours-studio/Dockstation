@@ -1190,8 +1190,8 @@ export class PlanningService {
           solved.add(problem.id);
     }
 
-    // A placement sheet can extend beyond the study capacity window. Its
-    // scheduled questions must still be visible without inventing study capacity.
+    // Owner-directed study and placement allocations may extend past the
+    // original capacity window. Show them without inventing capacity.
     const calendarDays = new Map(
       capacities.map((cap) => [
         cap.date,
@@ -1202,7 +1202,7 @@ export class PlanningService {
       ]),
     );
     for (const schedule of schedules) {
-      if (!problemsByMilestone.has(schedule.milestoneId)) continue;
+      if (!milestoneById.has(schedule.milestoneId)) continue;
       for (const [date, units] of Object.entries(schedule.allocatedDays)) {
         if (
           units > 0 &&
@@ -1255,9 +1255,7 @@ export class PlanningService {
         (item) => problemsByMilestone.get(item.milestoneId) ?? [],
       );
       const uniqueProblems = [
-        ...new Map(
-          placement.map((problem) => [problem.id, problem]),
-        ).values(),
+        ...new Map(placement.map((problem) => [problem.id, problem])).values(),
       ].sort(
         (a, b) =>
           curriculumRank(a.sheetCode) - curriculumRank(b.sheetCode) ||
@@ -1362,6 +1360,7 @@ export class PlanningService {
       openedDates?: { date: string; capacityUnits: number }[];
       capacityIncreases?: { date: string; capacityUnits: number }[];
       placementCadence?: PlacementCadence;
+      preserveCapacity?: boolean;
     },
   ): Promise<PlanVersionRecord> {
     const { currentHead, snapshot, output, approvalReason } = params;
@@ -1511,7 +1510,13 @@ export class PlanningService {
     const consumedContingencySet = new Set(output.consumedContingencyDates);
     await tx.insert(dayCapacity).values(
       snapshot.capacities.map((c) => {
-        const day = studyCapacity(c);
+        const day = params.preserveCapacity
+          ? {
+              date: c.date,
+              capacityUnits: Number(c.capacityUnits),
+              purpose: c.purpose,
+            }
+          : studyCapacity(c);
         return {
           planVersionId: newVersion.id,
           date: c.date,
@@ -1520,7 +1525,8 @@ export class PlanningService {
           ),
           purpose: opened.has(c.date) ? 'study' : day.purpose,
           consumedAsContingency:
-            c.consumedAsContingency || consumedContingencySet.has(c.date),
+            c.consumedAsContingency ||
+            (!params.preserveCapacity && consumedContingencySet.has(c.date)),
         };
       }),
     );
@@ -1977,11 +1983,7 @@ export class PlanningService {
         policy: 'movable' as const,
         assignments: (assignmentsByChapter.get(ch.id) ?? []).map((a) => ({
           kind: a.kind as
-            | 'lectures'
-            | 'workbook'
-            | 'pyq'
-            | 'revision'
-            | 'notes',
+            'lectures' | 'workbook' | 'pyq' | 'revision' | 'notes',
           resourceName: a.resourceName,
           itemRange: a.itemRange ?? undefined,
           targetCount: a.targetCount,
@@ -1995,14 +1997,12 @@ export class PlanningService {
           title: m.title,
           goalIndex: goalIndexById.get(m.goalId) ?? 0,
           kind: m.kind as
-            | 'study'
-            | 'dsa_batch'
-            | 'revision'
-            | 'assessment'
-            | 'social',
+            'study' | 'dsa_batch' | 'revision' | 'assessment' | 'social',
           completionRule: m.completionRule,
-          startDate: s?.startDate ?? snapshot.goals[0]?.targetDate ?? todayInKolkata(),
-          dueDate: s?.dueDate ?? snapshot.goals[0]?.targetDate ?? todayInKolkata(),
+          startDate:
+            s?.startDate ?? snapshot.goals[0]?.targetDate ?? todayInKolkata(),
+          dueDate:
+            s?.dueDate ?? snapshot.goals[0]?.targetDate ?? todayInKolkata(),
           estimateDays: s ? Number(s.originalEstimateDays) : 1,
           policy: (s?.policy as 'fixed' | 'movable') ?? 'movable',
         };
@@ -2016,10 +2016,7 @@ export class PlanningService {
         date: c.date,
         capacityUnits: Number(c.capacityUnits),
         purpose: c.purpose as
-          | 'study'
-          | 'contingency'
-          | 'protected_revision'
-          | 'unavailable',
+          'study' | 'contingency' | 'protected_revision' | 'unavailable',
       })),
     };
   }
